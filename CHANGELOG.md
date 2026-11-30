@@ -3,7 +3,7 @@
 All notable changes are documented in this file. Versions follow Semantic
 Versioning after the initial `0.1.0` release.
 
-## Unreleased — Osmanthus
+## [0.2.0-rc.1] - 2026-11-30
 
 ### Added
 
@@ -35,8 +35,8 @@ Versioning after the initial `0.1.0` release.
 - Onyx user state and system policy are not imported automatically because the
   public wrapper and the enforced Osmanthus architecture have different trust
   boundaries;
-- the first candidate is planned as `v0.2.0-rc.1`; publication remains subject
-  to the documented clean-host and signing acceptance gates.
+- `v0.2.0-rc.1` is a source and documentation candidate; package and repository
+  publication remain subject to the documented clean-host and signing gates.
 
 ## Legacy Onyx releases
 
