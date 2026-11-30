@@ -1,7 +1,7 @@
 Name:           osmanthus
 Version:        %{osmanthus_version}
 Release:        %{osmanthus_release}%{?dist}
-Summary:        Lightweight command guard for Linux servers
+Summary:        Policy-enforced Linux server guard with local audit evidence
 License:        MIT
 URL:            https://github.com/ttr1563/osmanthus-shell
 Requires:       shadow-utils

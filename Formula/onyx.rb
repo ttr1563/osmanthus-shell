@@ -1,5 +1,7 @@
+# Historical packaging for the retired Onyx explicit-wrapper release.
+# This formula does not install Osmanthus or its BPF/systemd enforcement stack.
 class Onyx < Formula
-  desc "Lightweight command guard for Linux servers"
+  desc "Legacy Onyx explicit command wrapper"
   homepage "https://ttr1563.github.io/onyx/"
   url "https://github.com/ttr1563/onyx/releases/download/v0.1.3/onyx-0.1.3.tar.gz"
   sha256 "d50cd57262b51c39e741300b11c2901be0262575cd25746eb5e830d3abe68ff4"

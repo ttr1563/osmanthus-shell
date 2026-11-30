@@ -92,7 +92,7 @@ Conflicts: onyx
 Section: admin
 Priority: optional
 Homepage: https://ttr1563.github.io/osmanthus-shell/
-Description: lightweight command guard for Linux servers
+Description: policy-enforced Linux server guard with local audit evidence
  Osmanthus uses a privileged daemon and Linux BPF LSM hooks to deny configured
  destructive filesystem operations below protected roots. It also requires TOTP
  for selected direct systemd service operations and writes local JSONL evidence.

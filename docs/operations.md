@@ -42,10 +42,12 @@ is available, rotate it and issue a new QR/URI with:
 sudo osmanthus policy auth rotate
 ```
 
-The previous secret becomes invalid immediately. If every enrolled copy is
-lost, do not edit state by hand; restore `/etc/osmanthus/admin` from a tested,
-root-restricted backup. A packaged break-glass restore test remains a release
-gate.
+The previous secret becomes invalid immediately. Enroll a separately controlled
+primary and recovery authenticator, or retain the enrollment secret in an
+approved offline store. If every copy is lost, do not edit or restore
+`/etc/osmanthus/admin` by hand: the current pre-release has no accepted
+lost-authenticator recovery flow. Its break-glass contract and packaged recovery
+test remain release gates.
 
 Add one existing canonical directory at a time:
 

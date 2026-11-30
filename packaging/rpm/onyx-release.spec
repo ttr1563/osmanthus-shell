@@ -1,3 +1,4 @@
+# Historical Onyx wrapper bootstrap package. Do not reuse for Osmanthus.
 Name:           onyx-release
 Version:        1
 Release:        1%{?dist}

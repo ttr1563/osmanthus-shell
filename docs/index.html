@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <meta name="description" content="Osmanthus is a lightweight command guard for Linux servers.">
+    <meta name="description" content="Osmanthus is a pre-release Linux server guard with BPF LSM enforcement, protected systemd service control, and local audit evidence.">
     <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
     <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="stylesheet" href="./styles.css">
-    <title>Osmanthus — a command guard for Linux servers</title>
+    <title>Osmanthus — policy enforcement for Linux servers</title>
   </head>
   <body>
     <header class="hero">
@@ -46,13 +46,13 @@
         <div>
           <p class="eyebrow">Quick start</p>
           <h2>Small surface. Explicit control.</h2>
-          <p>The enforced daemon is currently a development branch. Build and validate it locally before package publication, then enroll an RFC 6238-compatible policy-administrator authenticator.</p>
+          <p>Osmanthus is pre-release. Evaluate a reviewed commit on a disposable host before package publication, then enroll an RFC 6238-compatible policy-administrator authenticator.</p>
         </div>
         <pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git checkout feature/enforced-shell-monitoring
+git checkout &lt;reviewed-commit&gt;
 cargo build --release --locked
-# Install all three binaries and the service; see Install.
+# Install the binaries, helper, policies, and service; see Install.
 
 sudo osmanthus policy init --account production-policy-admin
 sudo systemctl enable --now osmanthusd

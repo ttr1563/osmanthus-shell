@@ -1,7 +1,7 @@
 # Osmanthus RPM repository runbook
 
 > The Osmanthus repository is not public yet. This is the release-engineering
-> runbook for the first Linux release. The old Onyx v0.1.3 repository and key
+> runbook for the first Linux release. The historical Onyx repository and key
 > are historical and must not sign or distribute Osmanthus.
 
 The stable repository URL is reserved as

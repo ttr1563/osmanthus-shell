@@ -41,6 +41,7 @@ for required in \
   SECURITY.md \
   build.rs \
   bpf/osmanthus_lsm.bpf.c \
+  docs/legacy-onyx.md \
   docs/operations.md \
   docs/ssm.md \
   docs/windows-server.md \
@@ -65,6 +66,7 @@ for required in \
   scripts/test-deb.sh \
   scripts/test-rpm.sh \
   scripts/test-installed-truncate.sh \
+  scripts/test-public-docs.sh \
   scripts/test-repository-publish.sh \
   scripts/test-signed-repositories.sh \
   scripts/test-source-package.sh \

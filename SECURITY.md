@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Osmanthus is in pre-release development. The public Onyx v0.1.3 artifacts are
-the earlier compatibility wrapper and are not an Osmanthus enforcement release.
+Osmanthus is in pre-release development. Historical Onyx artifacts are the
+earlier compatibility wrapper and are not an Osmanthus enforcement release.
 Security fixes for Osmanthus are applied to `develop` until its first signed
 release establishes a supported-version policy.
 
@@ -38,5 +38,14 @@ Maintenance leases additionally require the current kernel cgroup. Native
 Windows Server enforcement is a separate, unimplemented platform track; WSL
 does not provide that coverage.
 
-The public Onyx v0.1.3 wrapper has a different and weaker boundary. Its state is
-not imported automatically into Osmanthus.
+Named systemd services use a separate runtime-control boundary. A vendor Polkit
+rule asks the root-owned helper and active daemon policy before a non-root direct
+start, stop, kill, or restart request proceeds. Protected requests and
+policy/helper/daemon/audit failures are denied. The authenticated Osmanthus path
+requires UID 0 and the policy-administrator TOTP before requesting a fixed unit
+operation. Linux root can bypass this boundary. Unit-file enable/disable/mask
+and indirect dependency or isolate stops are not claimed as protected.
+
+The historical Onyx wrapper has a different and weaker boundary. Its state is
+not imported automatically into Osmanthus. Retained compatibility files are
+listed in [docs/legacy-onyx.md](docs/legacy-onyx.md).

@@ -1,15 +1,17 @@
 # Osmanthus
 
-Osmanthus is a Linux server guard that blocks configured destructive filesystem
-operations below protected directories. Normal commands do not need an
-`osmanthus run` prefix. A privileged daemon keeps the policy boundary active, writes
-local JSONL evidence, and grants short, scoped maintenance windows after TOTP
+Osmanthus is a pre-release Linux server guard that blocks configured destructive
+filesystem operations below protected directories and mediates direct runtime
+operations for selected systemd services. Normal commands do not need an
+`osmanthus run` prefix. A privileged daemon keeps the policy boundary active,
+writes local JSONL evidence, and grants scoped maintenance after TOTP
 authentication.
 
-> The enforced daemon described below is under development on
-> `feature/enforced-shell-monitoring`. The latest public Onyx v0.1.3 packages
-> contain the earlier compatibility wrapper. They are not Osmanthus packages
-> and do not provide this enforced backend.
+> [!IMPORTANT]
+> Osmanthus does not have a stable package release yet. Historical Onyx packages
+> are a different, explicit-wrapper product and do not provide this enforcement
+> backend. Evaluate Osmanthus from a reviewed commit only; do not treat a mutable
+> branch or an old Onyx artifact as a production release.
 
 ## What it does
 
@@ -57,6 +59,13 @@ normal shell / service / script
                                              root osmanthusd
                                                   │
                                   /var/log/osmanthus/audit.jsonl
+
+systemctl / systemd D-Bus
+        │
+        └── Polkit rule ── osmanthus-polkit ── active daemon policy
+                                    │
+                              allow host policy
+                               or deny + audit
 ```
 
 The final decision is `protected root × operation class`; executable names and
@@ -70,14 +79,16 @@ See [architecture](docs/architecture.md), the authoritative
 
 ## Build from source
 
-The current enforced backend targets native Linux x86-64 and ARM64 builds with a kernel that enables
-BPF LSM and the `bpf_loop` helper. Building requires Rust, clang/LLVM, libelf, zlib, and libbpf headers;
-the produced binaries embed the BPF object and do not require clang at runtime.
+The current enforced backend targets native Linux x86-64 and ARM64 builds with a
+kernel that enables BPF LSM and the `bpf_loop` helper. systemd and Polkit are
+required for named-service mediation. Building requires Rust, clang/LLVM,
+libelf, zlib, and libbpf headers; the produced binaries embed the BPF object and
+do not require clang at runtime.
 
 ```bash
 git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git checkout feature/enforced-shell-monitoring
+git checkout <reviewed-commit>
 cargo build --release --locked
 sudo install -m 0755 target/release/osmanthus /usr/bin/osmanthus
 sudo install -m 0755 target/release/osmanthusd /usr/bin/osmanthusd
@@ -92,12 +103,13 @@ sudo install -D -m 0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/
 RPM and deb build scripts are available for release engineering:
 
 ```bash
-scripts/build-rpm.sh 0.1.3 dist/rpm
-scripts/build-deb.sh 0.1.3 dist/deb
-scripts/test-rpm.sh 0.1.3 dist/rpm/x86_64
-scripts/test-deb.sh 0.1.3 dist/deb
-scripts/package-source.sh 0.1.3 dist/osmanthus-0.1.3.tar.gz
-scripts/test-source-package.sh 0.1.3
+VERSION="$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)"
+scripts/build-rpm.sh "$VERSION" dist/rpm
+scripts/build-deb.sh "$VERSION" dist/deb
+scripts/test-rpm.sh "$VERSION" "dist/rpm/$(rpm --eval '%{_target_cpu}')"
+scripts/test-deb.sh "$VERSION" dist/deb
+scripts/package-source.sh "$VERSION" "dist/osmanthus-$VERSION.tar.gz"
+scripts/test-source-package.sh "$VERSION"
 ```
 
 The local tests inspect the package payload and CLI without requiring a public
@@ -113,12 +125,12 @@ Its test requires two byte-identical builds while excluding historical package
 repositories, build output, and the legacy Homebrew formula.
 The deb builder maps native Linux `x86_64` to Debian `amd64` and `aarch64` to
 `arm64`. The deb and RPM builders deliberately reject cross-packaging and
-unsupported hosts. Native ARM64 build, package install, kernel enforcement,
-scoped maintenance, audit, decommission, and uninstall have been verified on
-Ubuntu 24.04 with kernel 6.8.
-Each other advertised distribution and architecture still requires its own
-installed-package integration result.
-The legacy Homebrew formula installs Onyx v0.1.3, not Osmanthus.
+unsupported hosts. The current ABI and service-control package still require
+native ARM64 clean-host revalidation; prior ARM64 results do not accept the
+current revision. Each advertised distribution and architecture requires its
+own installed-package integration result.
+The retained Homebrew formula is historical Onyx packaging, not an Osmanthus
+installation path.
 Release engineering for the future signed repositories is documented in the
 [Osmanthus APT runbook](docs/osmanthus-apt-repository.md) and
 [Osmanthus RPM runbook](docs/osmanthus-rpm-repository.md). Release candidates
@@ -134,7 +146,9 @@ refuse to continue while either remains.
 
 Legacy Onyx state below `~/.local/state/onyx`, `/var/lib/onyx`, or `/etc/onyx`
 is retained for audit and rollback but is not imported. Initialize the new
-root-owned Osmanthus policy explicitly after installation.
+root-owned Osmanthus policy explicitly after installation. See the
+[legacy compatibility inventory](docs/legacy-onyx.md) before removing old
+artifacts or repository configuration.
 
 ## Initial setup
 
@@ -147,10 +161,12 @@ sudo systemctl enable --now osmanthusd
 osmanthus daemon status
 ```
 
-The QR/URI is displayed only during initialization. Store it in an RFC
-6238-compatible authenticator controlled separately from the protected account.
-Rotate it while the current authenticator is available with
-`sudo osmanthus policy auth rotate`; the previous secret is invalid immediately.
+The QR/URI is displayed only during initialization. Enroll a separately
+controlled primary and recovery authenticator, or retain the enrollment secret
+in an approved offline store. Rotate it while the current authenticator is
+available with `sudo osmanthus policy auth rotate`; the previous secret is
+invalid immediately. This pre-release does not yet provide an accepted
+lost-authenticator recovery flow.
 
 Add a real directory and the destructive actions to protect:
 
@@ -287,8 +303,8 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-This branch is not ready for a production release until all of the following
-are completed and tested from packages:
+This pre-release revision is not ready for a production release until all of the
+following are completed and tested from packages:
 
 - clean-host Debian/Ubuntu amd64 install, upgrade, rollback, and uninstall;
 - current-ABI Ubuntu 24.04 arm64 enforcement and lifecycle revalidation;
@@ -328,6 +344,7 @@ a current support claim.
 cargo fmt --all -- --check
 cargo test --locked --all-targets --all-features
 cargo clippy --locked --all-targets --all-features -- -D warnings
+scripts/test-public-docs.sh
 test ! -e /sys/fs/bpf/osmanthus
 sudo ./target/debug/examples/bpf-smoke
 ```

@@ -2,7 +2,7 @@
 
 > The Osmanthus repository is not public yet. The commands in this document are
 > release-engineering procedures for `v0.2.0-rc.1` and later. The existing
-> public Onyx v0.1.3 repository is a different product and signing identity.
+> historical Onyx repository is a different product and signing identity.
 
 The stable repository URL is reserved as
 `https://ttr1563.github.io/osmanthus-shell/apt/`. A release candidate may be

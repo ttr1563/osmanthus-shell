@@ -5,6 +5,20 @@ Versioning after the initial `0.1.0` release.
 
 ## Unreleased — Osmanthus
 
+### Added
+
+- Linux BPF LSM enforcement for selected delete, rename, truncate, write,
+  ownership, mode, hard-link, and mount-boundary operations below protected
+  roots;
+- a privileged daemon with pinned enforcement, local JSONL evidence, monitored
+  exec and optional PTY sessions, and authenticated policy reload;
+- TOTP-authenticated maintenance scoped by path, operation, duration, and caller
+  cgroup;
+- named systemd service start/stop protection through Polkit, with an explicit
+  authenticated service-control path;
+- native x86-64 and ARM64 package builders, signed-repository tooling, and
+  lifecycle checks for deb and RPM packages.
+
 ### Changed
 
 - rename the enforced Linux product and commands to `osmanthus`, `osmanthusd`,
@@ -21,7 +35,8 @@ Versioning after the initial `0.1.0` release.
 - Onyx user state and system policy are not imported automatically because the
   public wrapper and the enforced Osmanthus architecture have different trust
   boundaries;
-- the first Osmanthus release version remains a release decision.
+- the first candidate is planned as `v0.2.0-rc.1`; publication remains subject
+  to the documented clean-host and signing acceptance gates.
 
 ## Legacy Onyx releases
 
