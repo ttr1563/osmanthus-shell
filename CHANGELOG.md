@@ -1,6 +1,44 @@
 # Changelog
 
-All notable changes to Onyx are documented in this file. Versions follow Semantic Versioning after the initial `0.1.0` release.
+All notable changes are documented in this file. Versions follow Semantic
+Versioning after the initial `0.1.0` release.
+
+## [0.2.0-rc.1] - 2026-11-30
+
+### Added
+
+- Linux BPF LSM enforcement for selected delete, rename, truncate, write,
+  ownership, mode, hard-link, and mount-boundary operations below protected
+  roots;
+- a privileged daemon with pinned enforcement, local JSONL evidence, monitored
+  exec and optional PTY sessions, and authenticated policy reload;
+- TOTP-authenticated maintenance scoped by path, operation, duration, and caller
+  cgroup;
+- named systemd service start/stop protection through Polkit, with an explicit
+  authenticated service-control path;
+- native x86-64 and ARM64 package builders, signed-repository tooling, and
+  lifecycle checks for deb and RPM packages.
+
+### Changed
+
+- rename the enforced Linux product and commands to `osmanthus`, `osmanthusd`,
+  and `osmanthus-shell`;
+- move new system policy, daemon runtime, audit, and BPF pin paths into the
+  `osmanthus` namespace;
+- refuse startup or package installation while pre-release Onyx BPF pins or an
+  Onyx supervised login shell remain.
+
+### Migration
+
+- public Onyx v0.1.3 artifacts and release notes remain historical and are not
+  rewritten;
+- Onyx user state and system policy are not imported automatically because the
+  public wrapper and the enforced Osmanthus architecture have different trust
+  boundaries;
+- `v0.2.0-rc.1` is a source and documentation candidate; package and repository
+  publication remain subject to the documented clean-host and signing gates.
+
+## Legacy Onyx releases
 
 ## [0.1.3] - 2026-10-08
 

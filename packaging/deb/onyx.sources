@@ -1,3 +1,4 @@
+# Historical Onyx wrapper repository. Do not use for Osmanthus packages.
 Types: deb
 URIs: https://ttr1563.github.io/onyx/apt
 Suites: stable
