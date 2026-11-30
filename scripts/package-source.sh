@@ -4,35 +4,36 @@ set -euo pipefail
 version="${1:?usage: scripts/package-source.sh VERSION [OUTPUT]}"
 repository_root="$(git rev-parse --show-toplevel)"
 cd "$repository_root"
+source scripts/package-version.sh
 
-manifest_version="$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)"
+build_commit="$(git rev-parse --verify HEAD)"
+manifest_version="$(git show "$build_commit:Cargo.toml" | awk -F '"' '/^version = "/ { print $2; exit }')"
 if [[ "$version" != "$manifest_version" ]]; then
   echo "version $version does not match Cargo.toml $manifest_version" >&2
   exit 1
 fi
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "version must use MAJOR.MINOR.PATCH format" >&2
-  exit 1
-fi
+parse_osmanthus_package_version "$version"
 
 output="${2:-dist/osmanthus-${version}.tar.gz}"
 mkdir -p "$(dirname "$output")"
+require_new_osmanthus_artifact "$output"
 temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
+archive="$temporary/osmanthus-${version}.tar.gz"
 
-git ls-files -z | grep -zvE '^(Formula/|docs/(apt|rpm)/)' > "$temporary/files"
-tar \
-  --null \
-  --files-from="$temporary/files" \
-  --sort=name \
-  --format=posix \
-  --mtime='@0' \
-  --owner=0 \
-  --group=0 \
-  --numeric-owner \
-  --pax-option=delete=atime,delete=ctime \
-  --transform="s|^|osmanthus-${version}/|" \
-  -cf "$temporary/source.tar"
-gzip -n -9 < "$temporary/source.tar" > "$output"
+git archive \
+  --format=tar \
+  --prefix="osmanthus-${version}/" \
+  "$build_commit" \
+  -- . ':(exclude)Formula' ':(exclude)docs/apt' ':(exclude)docs/rpm' \
+  > "$temporary/source.tar"
+gzip -n -9 < "$temporary/source.tar" > "$archive"
+
+if [[ "$(git rev-parse --verify HEAD)" != "$build_commit" ]]; then
+  echo "Git HEAD changed while creating the source archive" >&2
+  exit 1
+fi
+require_new_osmanthus_artifact "$output"
+install -m0644 "$archive" "$output"
 
 sha256sum "$output"

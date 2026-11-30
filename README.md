@@ -1,15 +1,17 @@
 # Osmanthus
 
-Osmanthus is a Linux server guard that blocks configured destructive filesystem
-operations below protected directories. Normal commands do not need an
-`osmanthus run` prefix. A privileged daemon keeps the policy boundary active, writes
-local JSONL evidence, and grants short, scoped maintenance windows after TOTP
+Osmanthus is a pre-release Linux server guard that blocks configured destructive
+filesystem operations below protected directories and mediates direct runtime
+operations for selected systemd services. Normal commands do not need an
+`osmanthus run` prefix. A privileged daemon keeps the policy boundary active,
+writes local JSONL evidence, and grants scoped maintenance after TOTP
 authentication.
 
-> The enforced daemon described below is under development on
-> `feature/enforced-shell-monitoring`. The latest public Onyx v0.1.3 packages
-> contain the earlier compatibility wrapper. They are not Osmanthus packages
-> and do not provide this enforced backend.
+> [!IMPORTANT]
+> Osmanthus does not have a stable package release yet. Historical Onyx packages
+> are a different, explicit-wrapper product and do not provide this enforcement
+> backend. Evaluate Osmanthus from a reviewed commit only; do not treat a mutable
+> branch or an old Onyx artifact as a production release.
 
 ## What it does
 
@@ -57,6 +59,13 @@ normal shell / service / script
                                              root osmanthusd
                                                   │
                                   /var/log/osmanthus/audit.jsonl
+
+systemctl / systemd D-Bus
+        │
+        └── Polkit rule ── osmanthus-polkit ── active daemon policy
+                                    │
+                              allow host policy
+                               or deny + audit
 ```
 
 The final decision is `protected root × operation class`; executable names and
@@ -70,14 +79,16 @@ See [architecture](docs/architecture.md), the authoritative
 
 ## Build from source
 
-The current enforced backend targets native Linux x86-64 and ARM64 builds with a kernel that enables
-BPF LSM and the `bpf_loop` helper. Building requires Rust, clang/LLVM, libelf, zlib, and libbpf headers;
-the produced binaries embed the BPF object and do not require clang at runtime.
+The current enforced backend targets native Linux x86-64 and ARM64 builds with a
+kernel that enables BPF LSM and the `bpf_loop` helper. systemd and Polkit are
+required for named-service mediation. Building requires Rust, clang/LLVM,
+libelf, zlib, and libbpf headers; the produced binaries embed the BPF object and
+do not require clang at runtime.
 
 ```bash
 git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git checkout feature/enforced-shell-monitoring
+git checkout <reviewed-commit>
 cargo build --release --locked
 sudo install -m 0755 target/release/osmanthus /usr/bin/osmanthus
 sudo install -m 0755 target/release/osmanthusd /usr/bin/osmanthusd
@@ -92,23 +103,38 @@ sudo install -D -m 0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/
 RPM and deb build scripts are available for release engineering:
 
 ```bash
-scripts/build-rpm.sh 0.1.3 dist/rpm
-scripts/build-deb.sh 0.1.3 dist/deb
-scripts/test-rpm.sh 0.1.3 dist/rpm/x86_64
-scripts/test-deb.sh 0.1.3 dist/deb
+VERSION="$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)"
+scripts/build-rpm.sh "$VERSION" dist/rpm
+scripts/build-deb.sh "$VERSION" dist/deb
+scripts/test-rpm.sh "$VERSION" "dist/rpm/$(rpm --eval '%{_target_cpu}')"
+scripts/test-deb.sh "$VERSION" dist/deb
+scripts/package-source.sh "$VERSION" "dist/osmanthus-$VERSION.tar.gz"
+scripts/test-source-package.sh "$VERSION"
 ```
 
 The local tests inspect the package payload and CLI without requiring a public
 repository. They do not replace a clean-host install, daemon, login-shell,
 upgrade, or uninstall test. The public DNF/APT repositories are not updated by
-these commands.
+these commands. Binary package builders require a committed, clean worktree at
+both the start of the build and immediately before artifact placement; this
+prevents reviewed source archives and binaries from representing different
+inputs. They also refuse to replace an existing same-version artifact; publish a
+new version instead. The source archive is generated from one fixed committed
+`HEAD`, not the working tree, and also refuses to replace an existing artifact.
+Its test requires two byte-identical builds while excluding historical package
+repositories, build output, and the legacy Homebrew formula.
 The deb builder maps native Linux `x86_64` to Debian `amd64` and `aarch64` to
-`arm64`; it deliberately rejects cross-packaging and unsupported hosts. Native
-ARM64 build, package install, kernel enforcement, scoped maintenance, audit,
-decommission, and uninstall have been verified on Ubuntu 24.04 with kernel 6.8.
-Each other advertised distribution and architecture still requires its own
-installed-package integration result.
-The legacy Homebrew formula installs Onyx v0.1.3, not Osmanthus.
+`arm64`. The deb and RPM builders deliberately reject cross-packaging and
+unsupported hosts. The current ABI and service-control package still require
+native ARM64 clean-host revalidation; prior ARM64 results do not accept the
+current revision. Each advertised distribution and architecture requires its
+own installed-package integration result.
+The retained Homebrew formula is historical Onyx packaging, not an Osmanthus
+installation path.
+Release engineering for the future signed repositories is documented in the
+[Osmanthus APT runbook](docs/osmanthus-apt-repository.md) and
+[Osmanthus RPM runbook](docs/osmanthus-rpm-repository.md). Release candidates
+do not enter the stable package channels.
 
 ### Migrating from Onyx
 
@@ -120,7 +146,9 @@ refuse to continue while either remains.
 
 Legacy Onyx state below `~/.local/state/onyx`, `/var/lib/onyx`, or `/etc/onyx`
 is retained for audit and rollback but is not imported. Initialize the new
-root-owned Osmanthus policy explicitly after installation.
+root-owned Osmanthus policy explicitly after installation. See the
+[legacy compatibility inventory](docs/legacy-onyx.md) before removing old
+artifacts or repository configuration.
 
 ## Initial setup
 
@@ -133,10 +161,12 @@ sudo systemctl enable --now osmanthusd
 osmanthus daemon status
 ```
 
-The QR/URI is displayed only during initialization. Store it in an RFC
-6238-compatible authenticator controlled separately from the protected account.
-Rotate it while the current authenticator is available with
-`sudo osmanthus policy auth rotate`; the previous secret is invalid immediately.
+The QR/URI is displayed only during initialization. Enroll a separately
+controlled primary and recovery authenticator, or retain the enrollment secret
+in an approved offline store. Rotate it while the current authenticator is
+available with `sudo osmanthus policy auth rotate`; the previous secret is
+invalid immediately. This pre-release does not yet provide an accepted
+lost-authenticator recovery flow.
 
 Add a real directory and the destructive actions to protect:
 
@@ -251,8 +281,10 @@ never enabled by a maintenance lease.
 
 ## Local evidence
 
-The enforced daemon writes one JSON object per line to
-`/var/log/osmanthus/audit.jsonl`. The default logrotate policy keeps rotation local.
+The enforced daemon writes kernel, process, lease, and session records as JSONL
+to `/var/log/osmanthus/audit.jsonl`. Authenticated policy and authenticator
+administration is recorded separately in `/etc/osmanthus/admin/audit.jsonl`.
+The default logrotate policy rotates both root-only records locally.
 Shipping to S3, CloudWatch, a SIEM, or another service is intentionally external
 to Osmanthus.
 
@@ -271,30 +303,90 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-This branch is not ready for a production release until all of the following
-are completed and tested from packages:
+This pre-release revision is not ready for a production release until all of the
+following are completed and tested from packages:
 
-- packaged upgrade/rollback and AWS SSM entry-point tests;
+- clean-host Debian/Ubuntu amd64 install, upgrade, rollback, and uninstall;
+- current-ABI Ubuntu 24.04 arm64 enforcement and lifecycle revalidation;
+- an AWS SSM custom-document entry-point test;
 - a documented break-glass restore test for a lost policy-administrator authenticator;
-- packaged verification of opt-in non-truncating writes and long maintenance;
+- packaged verification of opt-in non-truncating writes and long maintenance on
+  every advertised architecture;
 - packaged Polkit/D-Bus verification for protected and unrelated systemd services;
-- signed RPM and deb repository metadata with install and rollback verification.
+- install and rollback from public, dedicated Osmanthus RPM and deb signing
+  identities and repository metadata.
+
+Amazon Linux 2023 x86-64 package install, kernel enforcement, scoped
+maintenance, audit failure behavior, monitored PTY sessions, same-ABI upgrade
+and rollback, authenticated decommission, and uninstall have passed on kernel
+6.1. Local repository generation and signature verification have also passed
+with an ephemeral test identity; that does not prove the future public signing
+identity or clean-host repository bootstrap. Ubuntu 24.04 arm64 passed the prior
+ABI lifecycle, but the current ABI 5 descriptor-truncate fix still requires its
+native kernel 6.8 revalidation. These results must not be generalized to an
+untested distribution, architecture, entry point, or signing identity.
+
+The first candidate is planned as `v0.2.0-rc.1`. It is distributed as immutable
+signed release artifacts and does not enter the stable APT/DNF channels. Stable
+repository publication follows candidate acceptance and its observation period.
 
 These gates apply to the Linux release. A native Windows Server service/backend
 and Windows Server tests are a separate platform track; Windows support is not
 advertised until they pass. macOS native enforcement is deferred. WSL is Linux
-enforcement and is not a substitute for Windows Server support.
+enforcement and is not a substitute for Windows Server support. The separate
+[Windows Server native track](docs/windows-server.md) defines its driver,
+service, packaging, test-environment, and acceptance boundaries without making
+a current support claim.
 
 ## Development checks
 
 ```bash
-cargo test --all-targets --all-features
-cargo clippy --all-targets --all-features -- -D warnings
+cargo fmt --all -- --check
+cargo test --locked --all-targets --all-features
+cargo clippy --locked --all-targets --all-features -- -D warnings
+scripts/test-public-docs.sh
+test ! -e /sys/fs/bpf/osmanthus
 sudo ./target/debug/examples/bpf-smoke
 ```
 
-The BPF smoke test uses a temporary directory under `/var/tmp`; do not run it on a
-host whose kernel capabilities and workload impact have not been reviewed.
+The transient BPF smoke test uses a temporary directory under `/var/tmp` and
+refuses to run while a packaged or persistent Osmanthus backend is attached. Do
+not stop the daemon and remove pins by hand to satisfy this precondition. Use the
+installed-package acceptance helper below on an enrolled host.
+
+The separate persistence smoke test replaces pinned programs, simulates an
+incompatible ABI, and decommissions its test backend. Run it only on a disposable
+host with no existing Osmanthus pins, using an existing canonical empty root:
+
+```bash
+sudo install -d -m 0700 /var/tmp/osmanthus-persistence-smoke
+sudo ./target/debug/examples/bpf-persistence-smoke \
+  --acknowledge-disposable-host /var/tmp/osmanthus-persistence-smoke
+```
+
+For installed-package acceptance, first register a dedicated disposable root with
+only the `truncate` action, then exercise the daemon-loaded policy rather than the
+transient smoke backend:
+
+```bash
+sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0755 \
+  /var/tmp/osmanthus-truncate-acceptance
+sudo osmanthus policy protect add \
+  --path /var/tmp/osmanthus-truncate-acceptance --action truncate
+scripts/test-installed-truncate.sh \
+  --root /var/tmp/osmanthus-truncate-acceptance \
+  --acknowledge-disposable-root
+```
+
+The script requires the root to be an existing canonical directory and refuses
+`/`. The disposable root must be writable by the identity running the test.
+Before changing the root, the script verifies the installed root-owned CLI and
+requires every protected root covering the target to enable only `truncate`.
+It creates and removes only a uniquely named child, verifies that
+`truncate(2)`, descriptor-based `ftruncate(2)`, and `O_TRUNC` preserve the target,
+and verifies that a non-truncating write remains available under a truncate-only
+policy. Run it only in a disposable VM or a reviewed test root; policy removal and
+authenticated daemon decommission remain explicit operator steps.
 
 ## License
 

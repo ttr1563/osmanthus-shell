@@ -8,7 +8,7 @@ release procedure until every gate in the README is closed.
 - Native Linux x86-64 or ARM64 with BTF, BPF LSM enabled and active, and the
   `bpf_loop` helper. Each architecture must pass its own package integration
   gate before release.
-- systemd and a mounted bpffs at `/sys/fs/bpf`.
+- systemd, Polkit, and a mounted bpffs at `/sys/fs/bpf`.
 - root access for installation and policy changes.
 - a separate RFC 6238 authenticator controlled by the policy administrator.
 - a tested console/recovery path before changing any login entry point.
@@ -42,10 +42,12 @@ is available, rotate it and issue a new QR/URI with:
 sudo osmanthus policy auth rotate
 ```
 
-The previous secret becomes invalid immediately. If every enrolled copy is
-lost, do not edit state by hand; restore `/etc/osmanthus/admin` from a tested,
-root-restricted backup. A packaged break-glass restore test remains a release
-gate.
+The previous secret becomes invalid immediately. Enroll a separately controlled
+primary and recovery authenticator, or retain the enrollment secret in an
+approved offline store. If every copy is lost, do not edit or restore
+`/etc/osmanthus/admin` by hand: the current pre-release has no accepted
+lost-authenticator recovery flow. Its break-glass contract and packaged recovery
+test remain release gates.
 
 Add one existing canonical directory at a time:
 
@@ -101,6 +103,31 @@ rm /srv/application/osmanthus-check/blocked   # expected: denied
 rm /tmp/osmanthus-check/allowed               # expected: allowed
 test -e /srv/application/osmanthus-check/blocked
 ```
+
+Current-ABI package acceptance must also verify the descriptor-truncate path on
+each advertised architecture. Register a separate disposable root with only the
+`truncate` action, then run the source-tree acceptance helper:
+
+```bash
+sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0755 \
+  /var/tmp/osmanthus-truncate-acceptance
+sudo osmanthus policy protect add \
+  --path /var/tmp/osmanthus-truncate-acceptance --action truncate
+scripts/test-installed-truncate.sh \
+  --root /var/tmp/osmanthus-truncate-acceptance \
+  --acknowledge-disposable-root
+```
+
+Run the helper as the owner of the disposable root. Before creating a fixture, it
+verifies the root is writable, checks `/usr/bin/osmanthus` ownership and mode,
+requires the root-owned system policy, and rejects a target covered by any action
+other than `truncate`, including an action inherited from a protected ancestor.
+It must then report a pass for path-based `truncate(2)`,
+descriptor-based `ftruncate(2)`, and `O_TRUNC` denial with unchanged contents,
+and for an allowed non-truncating write. A pass proves only the installed
+truncate boundary; it does not replace package install, audit, maintenance,
+decommission, or uninstall acceptance. Remove the policy and test root through
+the authenticated lifecycle before destroying the disposable VM.
 
 ## Status and evidence
 
@@ -208,18 +235,28 @@ restore the prior map contents. After any reported rollback error, stop changes
 and compare:
 
 ```bash
-sudo sha256sum -c /etc/osmanthus/policy.sha256
+sudo sh -c 'printf "%s  %s\n" \
+  "$(cat /etc/osmanthus/policy.sha256)" \
+  /etc/osmanthus/policy.json | sha256sum -c -'
 osmanthus daemon status
 sudo osmanthus policy list
 ```
+
+`policy.sha256` contains the raw hexadecimal digest, not a `sha256sum` manifest;
+the command above supplies the filename explicitly. `policy list` independently
+loads the same pair, validates ownership, modes, digest, schema, and policy
+values, and fails instead of displaying an inconsistent policy.
 
 Do not directly edit `policy.json`, its digest, or pinned maps.
 
 ## Logs
 
-`/var/log/osmanthus/audit.jsonl` is root-only JSONL. The packaged logrotate rule
-rotates it locally. Configure any S3, CloudWatch, SIEM, or backup shipping in a
-separate root-controlled service and alert on write/forwarding failures.
+`/var/log/osmanthus/audit.jsonl` is the root-only daemon record for kernel,
+process, lease, and session events. `/etc/osmanthus/admin/audit.jsonl` separately
+records authenticated policy and authenticator administration. The packaged
+logrotate rule rotates both locally as root:root mode 0600. Configure any S3,
+CloudWatch, SIEM, or backup shipping in a separate root-controlled service and
+alert on write/forwarding failures.
 
 PTY records contain base64-encoded raw terminal input and output. They can
 therefore contain passwords, tokens, or application output typed or printed in
@@ -231,6 +268,15 @@ Osmanthus does not redact arbitrary terminal content.
 Same-schema program upgrades attach and pin a complete replacement link set
 before promoting it. Startup repairs an interrupted promotion. Package upgrade
 restarts an already-active daemon, which performs this blue-green replacement.
+On Debian-family hosts, installing a rollback package also starts an enabled unit
+left inactive or failed by the rejected upgrade; a disabled unit remains stopped.
+
+The service-control helper and daemon use one versioned local protocol. During an
+upgrade or rollback that changes this protocol, a mismatched helper and daemon
+deny mediated service requests until the package transaction restarts the daemon.
+If that restart fails, keep the package transaction failed, restore the matching
+package, and verify protected and unrelated service behavior before resuming
+operator access. Do not remove the Polkit rule as a recovery shortcut.
 
 The daemon checks the pinned BPF ABI before program replacement. If it reports an
 incompatible ABI, the old links remain attached. Do not remove individual pins.
@@ -245,13 +291,18 @@ explicit decommission:
 
 ```bash
 sudo osmanthus policy monitor remove UID
+getent passwd UID
+! grep -Fxq /usr/bin/osmanthus-shell /etc/shells
 sudo osmanthus daemon decommission
 sudo dnf remove osmanthus        # or: sudo apt-get remove osmanthus
 ```
 
 The package uninstall script refuses while `/sys/fs/bpf/osmanthus` exists or an
 account still uses `/usr/bin/osmanthus-shell`. Ordinary `systemctl stop` does not
-remove pinned enforcement. Audit and policy files are retained for recovery.
+remove pinned enforcement. After those checks pass, package removal stops and
+disables the systemd unit. The `getent` result must show the recorded original
+shell, and the exact `grep` check must fail after removal of the final managed
+login shell. Audit and policy files are retained for recovery.
 
 ## Incident boundary
 

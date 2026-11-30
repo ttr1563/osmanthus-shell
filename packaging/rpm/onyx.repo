@@ -1,3 +1,4 @@
+# Historical Onyx wrapper repository. Do not use for Osmanthus packages.
 [onyx]
 name=Onyx for Amazon Linux 2023 - $basearch
 baseurl=https://ttr1563.github.io/onyx/rpm/al2023/$basearch/
