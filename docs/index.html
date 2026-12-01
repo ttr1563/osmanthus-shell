@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <meta name="description" content="Osmanthus is a pre-release Linux server guard with BPF LSM enforcement, protected systemd service control, and local audit evidence.">
+    <meta name="description" content="Osmanthus protects critical Linux server paths and services from destructive operations, with TOTP maintenance and local audit logs.">
     <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
@@ -46,13 +46,13 @@
         <div>
           <p class="eyebrow">Quick start</p>
           <h2>Small surface. Explicit control.</h2>
-          <p>Osmanthus is pre-release. Evaluate a reviewed commit on a disposable host before package publication, then enroll an RFC 6238-compatible policy-administrator authenticator.</p>
+          <p>Build a reviewed release, enroll a TOTP authenticator, and choose the paths and operations to protect.</p>
         </div>
         <pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git checkout &lt;reviewed-commit&gt;
+git checkout v0.2.0-rc.2
 cargo build --release --locked
-# Install the binaries, helper, policies, and service; see Install.
+# Complete the system installation steps on the Install page.
 
 sudo osmanthus policy init --account production-policy-admin
 sudo systemctl enable --now osmanthusd
@@ -104,14 +104,10 @@ sudo osmanthus service restart postgresql.service</code></pre>
         <p>Root can bypass this boundary. Unit-file operations such as enable, disable, and mask, and indirect dependency or isolate stops, are not protected.</p>
       </section>
 
-      <section class="content-grid"><div><p class="eyebrow">Data boundary</p><h2>Protect integrity first. Treat access separately.</h2><p>Opt-in write protection can make release or credential directories immutable. Database reads, credentials, and outbound destinations require identity-aware read and network policies; they are a separate planned layer rather than command-name matching.</p></div><pre><code>sudo osmanthus maintenance pause \
-  --path /srv/production/database \
-  --for 8h</code></pre><p>The lease is bound to the authenticated caller's kernel cgroup; another login cgroup remains blocked.</p></section>
-
       <section class="scope">
         <p class="eyebrow">Scope</p>
-        <h2>What Osmanthus does not cover.</h2>
-        <p>Osmanthus does not contain Linux root or a compromised kernel/boot chain. TOTP adds independent approval and delay; it is not proof of physical presence. Native Windows Server enforcement remains unimplemented.</p>
+        <h2>Know the security boundary.</h2>
+        <p>Osmanthus does not contain Linux root or a compromised kernel. It protects selected changes; it does not prevent authorized data reads or outbound transfer.</p>
         <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">Read the security model →</a>
         <a href="./guide.html">Read the technical guide →</a>
         <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md">Operations runbook →</a>

@@ -7,11 +7,9 @@
     <title>Osmanthusの導入</title>
   </head>
   <body>
-    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">技術ガイド</a><a href="../install.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">導入</p><h1>強制保護一式を導入する。</h1><p class="lead">daemon、BPF program、監査shell、Polkit helper・rule、systemd unit、CLIを一つの運用単位として扱います。</p></div></header>
+    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">技術ガイド</a><a href="../install.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">導入</p><h1>OsmanthusをLinuxへ導入する。</h1><p class="lead">確認済みのリリースをビルドし、システムへ配置して、保護対象を指定します。</p></div></header>
     <main class="docs">
-      <section><h2>公開状況</h2><p class="callout"><strong>Pre-releaseです：</strong>Osmanthusのstable package channelはまだありません。過去のOnyx artifactは別の明示wrapper製品で、このbackendを含みません。</p><p>以下はreview済みcommitを評価用にbuildする手順です。署名済みOsmanthus repositoryは、package単位の受入確認とrelease承認後に案内します。</p></section>
-      <section><h2>対応状況</h2><table class="state-table"><thead><tr><th>環境</th><th>現在の導入経路</th><th>状態</th></tr></thead><tbody><tr><td>Amazon Linux 2023 x86_64</td><td>source build・local RPM build</td><td>kernel 6.1でfilesystem package lifecycleを確認済み。package済みPolkit service制御とAWS SSM実sessionはrelease gate</td></tr><tr><td>Debian 12 / Ubuntu 22.04+ amd64</td><td>source build・local deb build</td><td>package生成済み。clean hostでの導入、Polkit service制御、APT upgrade/rollback統合testはrelease gate</td></tr><tr><td>Ubuntu 24.04 arm64</td><td>native source build・local arm64 deb</td><td>kernel 6.8で旧ABIのpackage lifecycleを確認済み。現ABI 5とpackage済みPolkit service制御はnative再検証が必要</td></tr><tr><td>その他Linux</td><td>source build</td><td>BTF、active BPF LSM、bpffs、systemd、Polkitが必要</td></tr><tr><td>macOS</td><td>強制保護版なし</td><td>native enforcementは延期</td></tr><tr><td>Windows Server</td><td>native版なし</td><td><a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/windows-server.md">native設計・実装・検証を分離したtrack</a>。service、driver、installer、native testは未実装</td></tr><tr><td>WSL 2</td><td>WSL内でLinux build</td><td>Windows process・serviceは保護しない</td></tr></tbody></table><p>使い捨てtest identityによるlocal repository生成・署名検査はPASSしています。公開署名鍵のbootstrapとclean hostでのrepository導入・rollbackは未受入です。<code>v0.2.0-rc.1</code>のsource候補はstable APT/DNF channelへ投入しません。</p></section>
-      <section><h2>Linux前提条件</h2><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.2</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -19,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Gitからbuild</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout &lt;review済みcommit&gt;
+git checkout v0.2.0-rc.2
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
@@ -29,10 +27,7 @@ sudo install -D -m0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-po
 sudo install -m0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
 sudo install -D -m0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
 sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus
-sudo install -D -m0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/osmanthus-session.json</code></pre><p>名前指定したsystemd serviceの仲介にはPolkitが必要です。可変な開発branchは評価専用です。本番導入ではimmutableな署名済みrelease artifactを使用します。</p></section>
-      <section><h2>local packageを生成</h2><pre><code>VERSION="$(awk -F '&quot;' '/^version = &quot;/ { print $2; exit }' Cargo.toml)"
-scripts/build-rpm.sh "$VERSION" dist/rpm
-scripts/build-deb.sh "$VERSION" dist/deb</code></pre><p>この操作はlocal artifactを作るだけで、repositoryへの公開や署名は行いません。deb builderはnative Linux x86-64で<code>amd64</code>、native Linux ARM64で<code>arm64</code>を生成し、cross packageは行いません。manifest versionはsource候補を識別します。生成物で受入済みpackageを置き換えてはいけません。</p><p><code>v0.2.0-rc.1</code>はsource・文書候補であり、署名済みpackageの公開や通常のAPT/DNF channelへの投入は行いません。<code>apt-get install osmanthus</code>と<code>dnf install osmanthus</code>は、clean hostでの導入・upgrade・rollback・repository署名受入を完了したstable版から案内します。</p><p>release engineeringの詳細は<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/osmanthus-apt-repository.md">APT runbook</a>と<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/osmanthus-rpm-repository.md">RPM runbook</a>を参照してください。</p></section>
+sudo install -D -m0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/osmanthus-session.json</code></pre><p>systemdサービスの操作を保護する場合はPolkitが必要です。</p></section>
       <section><h2>初期化と確認</h2><pre><code>sudo osmanthus policy init --account production-policy-admin
 sudo systemctl daemon-reload
 sudo systemctl enable --now osmanthusd
@@ -42,11 +37,11 @@ sudo osmanthus policy protect add --path /srv/production \
   --action delete --action rename --action truncate
 sudo osmanthus policy service add --unit postgresql.service --action stop
 sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>最初の境界testは使い捨てdirectoryとserviceで行い、login shell変更前にconsole・復旧経路を確保します。通常のfilesystem保護に<code>osmanthus run</code>は不要です。保護serviceの意図した操作には<code>sudo osmanthus service start|stop|restart UNIT</code>を使用します。</p></section>
-      <section><h2>認証器rotation</h2><p>現在のTOTP認証器を利用できる間に<code>sudo osmanthus policy auth rotate</code>を実行すると、新しいQR/URIを発行できます。旧secretは直ちに無効になります。別管理の復旧用認証器も登録するか、enrollment secretを承認済みoffline保管先へ保存します。すべてのcopyを失った後の受入済み復旧手順はまだありません。fileの直接編集やadmin directory全体の復元は、対応済みの復旧手順ではありません。</p></section>
+      <section><h2>認証アプリの更新</h2><p>現在の認証アプリを利用できる間に<code>sudo osmanthus policy auth rotate</code>を実行します。復旧用の認証アプリも登録するか、登録情報を安全なオフライン環境へ保管してください。認証ファイルの直接編集には対応していません。</p></section>
       <section><h2>remote接続</h2><p>登録accountのOpenSSH・local loginは<code>osmanthus-shell</code>を通ります。AWS SSMはlogin shellを迂回できるため、repositoryの<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用Session document手順</a>を使用します。operatorがそのdocumentだけを開始でき、更新はできないようIAMを制限します。</p></section>
-      <section><h2>移行・rollback・削除</h2><p>Osmanthusは従来Onyxのstateを自動importしません。導入前に<code>/usr/bin/onyx-shell</code>を使用するaccountを復元し、対応するOnyx binaryで<code>/sys/fs/bpf/onyx</code>をdecommissionしてください。旧kernel backendが残る間はOsmanthusの起動を拒否します。</p><p>同一ABIのBPF更新はreplacement linkとpin昇格を使います。非互換ABIは旧enforcementをattachしたまま拒否されるため、旧packageへrollbackするか、認証付きの保守・decommission・fresh attachを行います。</p><pre><code>sudo osmanthus policy monitor remove 1001
+      <section><h2>アンインストール</h2><p>監視対象のログインシェルを元へ戻し、カーネルの保護を解除してからパッケージを削除します。</p><pre><code>sudo osmanthus policy monitor remove 1001
 sudo osmanthus daemon decommission
-sudo dnf remove osmanthus        # または: sudo apt-get remove osmanthus</code></pre><p>OsmanthusのBPF pinまたは管理login shellが残る間、uninstallは拒否されます。検査通過後のpackage削除はsystemd unitを停止・無効化します。policy・state・audit証跡は保持します。rollback・削除前に<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md">運用runbook</a>を確認してください。</p></section>
+sudo dnf remove osmanthus        # または: sudo apt-get remove osmanthus</code></pre><p>ポリシーと監査ログは保持されます。Onyxから移行する場合は<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/legacy-onyx.md">移行手順</a>を参照してください。</p></section>
     </main>
     <footer><p>OsmanthusはMIT Licenseのオープンソースです。</p><a href="./">Osmanthusへ戻る</a></footer>
   </body>

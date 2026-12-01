@@ -3,6 +3,15 @@
 All notable changes are documented in this file. Versions follow Semantic
 Versioning after the initial `0.1.0` release.
 
+## [0.2.0-rc.2] - 2026-12-01
+
+### Changed
+
+- simplify the English and Japanese GitHub Pages copy around product value,
+  operation, installation, and the current security boundary;
+- keep platform roadmaps and release-engineering status in the repository
+  documentation instead of the public site copy.
+
 ## [0.2.0-rc.1] - 2026-11-30
 
 ### Added

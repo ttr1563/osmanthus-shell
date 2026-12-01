@@ -23,11 +23,32 @@ current_documents=(
   docs/windows-server.md
 )
 
+site_pages=(
+  docs/index.html
+  docs/guide.html
+  docs/install.html
+  docs/ja/index.html
+  docs/ja/guide.html
+  docs/ja/install.html
+)
+
 fail_if_present() {
   local pattern="$1"
   local explanation="$2"
   local matches
   matches="$(grep -nE "$pattern" "${current_documents[@]}" || true)"
+  if [[ -n "$matches" ]]; then
+    echo "$explanation" >&2
+    echo "$matches" >&2
+    return 1
+  fi
+}
+
+fail_in_site() {
+  local pattern="$1"
+  local explanation="$2"
+  local matches
+  matches="$(grep -niE "$pattern" "${site_pages[@]}" || true)"
   if [[ -n "$matches" ]]; then
     echo "$explanation" >&2
     echo "$matches" >&2
@@ -47,6 +68,18 @@ fail_if_present \
 fail_if_present \
   '(public|公開済み) (Onyx )?v0\.1\.3' \
   'historical Onyx release is described as the current public product'
+fail_in_site \
+  'Windows Server|WSL|macOS|release gate|clean-host|ephemeral test|blue-green|未実装|未受入' \
+  'internal platform or release-engineering status found in the public site copy'
+
+for page in index guide install; do
+  english_sections="$(grep -c '<section' "docs/$page.html")"
+  japanese_sections="$(grep -c '<section' "docs/ja/$page.html")"
+  if [[ "$english_sections" != "$japanese_sections" ]]; then
+    echo "English/Japanese section mismatch: $page ($english_sections/$japanese_sections)" >&2
+    exit 1
+  fi
+done
 
 if grep -q -- '--onyx' docs/styles.css; then
   echo 'legacy Onyx CSS variable found in the current site' >&2

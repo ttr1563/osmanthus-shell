@@ -326,7 +326,7 @@ ABI lifecycle, but the current ABI 5 descriptor-truncate fix still requires its
 native kernel 6.8 revalidation. These results must not be generalized to an
 untested distribution, architecture, entry point, or signing identity.
 
-The `v0.2.0-rc.1` source and documentation candidate does not publish packages
+The `v0.2.0-rc.2` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 

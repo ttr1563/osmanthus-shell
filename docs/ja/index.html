@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <meta name="description" content="OsmanthusはBPF LSM強制、systemd service保護、local監査証跡を備えたpre-releaseのLinuxサーバー保護基盤です。">
+    <meta name="description" content="OsmanthusはLinuxサーバーの重要な階層とサービスを破壊的な操作から守り、TOTPによる保守承認とローカル監査ログを提供します。">
     <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/">
     <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
     <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Linux command safety</p>
         <h1>サーバー操作に、最後の防御線を。</h1>
-        <p class="lead">Osmanthusは指定階層の破壊的なファイル操作と保護対象systemd serviceの直接操作を遮断し、証跡をローカル保存し、意図した保守操作にTOTPを要求します。</p>
+        <p class="lead">Osmanthusは指定した階層への破壊的な操作と、保護対象サービスの直接操作を遮断します。操作記録はサーバー内に保存し、保守時だけTOTPで一時解除できます。</p>
         <div class="actions">
           <a class="primary" href="#quick-start">クイックスタート</a>
           <a class="secondary" href="./install.html">導入方法</a>
@@ -38,7 +38,7 @@
     <main>
       <section class="principles" aria-label="Osmanthusの原則">
         <article><span>01</span><h2>カーネル境界</h2><p>対象が変更される前にLinuxカーネルが保護操作を拒否します。</p></article>
-        <article><span>02</span><h2>範囲限定の保守</h2><p>TOTPで選択した階層と操作だけをpolicy設定時間だけ許可します。</p></article>
+        <article><span>02</span><h2>範囲限定の保守</h2><p>TOTPで選択した階層と操作だけを、設定した時間だけ許可します。</p></article>
         <article><span>03</span><h2>証跡はローカルに</h2><p>root専用JSONL記録を、既存のログ転送基盤から利用できます。</p></article>
       </section>
 
@@ -46,13 +46,13 @@
         <div>
           <p class="eyebrow">クイックスタート</p>
           <h2>小さな構成で、明示的に守る。</h2>
-          <p>Osmanthusはpre-releaseです。package公開前にreview済みcommitを使い捨て環境で評価し、policy管理者用のRFC 6238互換認証アプリを登録します。</p>
+          <p>確認済みのリリースをビルドし、TOTP認証アプリを登録して、守る階層と操作を指定します。</p>
         </div>
         <pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git checkout &lt;review済みcommit&gt;
+git checkout v0.2.0-rc.2
 cargo build --release --locked
-# binary、helper、policy、serviceを導入します。詳細は「導入」を参照。
+# システムへの導入手順は「導入方法」を参照してください。
 
 sudo osmanthus policy init --account production-policy-admin
 sudo systemctl enable --now osmanthusd
@@ -73,8 +73,8 @@ sudo osmanthus policy protect add --path /srv/production --action delete --actio
       <section class="content-grid">
         <div>
           <p class="eyebrow">カスタムポリシー</p>
-          <h2>root管理で環境固有ルールを追加。</h2>
-          <p>system policyを一度初期化し、強制境界が必要なdirectoryと破壊操作だけを指定します。以後の変更にはroot権限と別管理のpolicy管理者TOTPが必要です。</p>
+          <h2>環境に合わせて保護対象を指定。</h2>
+          <p>初期設定後、保護する階層と操作だけを登録します。設定変更にはroot権限と、別管理のTOTPが必要です。</p>
         </div>
         <pre><code>sudo osmanthus policy protect add --path /srv/production \
   --action delete \
@@ -94,24 +94,20 @@ sudo osmanthus policy maintenance set \
         <div>
           <p class="eyebrow">Service control</p>
           <h2>指定serviceの実行時操作に承認を要求。</h2>
-          <p>canonicalな<code>.service</code> unitを登録し、直接のstartまたは停止を伴う操作を保護します。通常の非root <code>systemctl</code>と同等のsystemd D-Bus requestは拒否し、明示的なOsmanthus経路ではroot権限とpolicy管理者TOTPを要求します。</p>
+          <p><code>.service</code> unitを登録すると、通常の非root <code>systemctl</code>による起動・停止操作を拒否できます。意図した操作はroot権限とTOTPで実行します。</p>
         </div>
         <pre><code>sudo osmanthus policy service add \
   --unit postgresql.service --action stop
 
 systemctl restart postgresql.service  # 拒否
 sudo osmanthus service restart postgresql.service</code></pre>
-        <p>rootはこの境界を迂回できます。enable・disable・mask等のunit-file操作、依存関係やisolateによる間接停止は保護対象外です。</p>
+        <p>rootによる直接操作と、依存関係による間接的な停止は保護対象外です。</p>
       </section>
-
-      <section class="content-grid"><div><p class="eyebrow">データ境界</p><h2>まず完全性を守り、アクセス制御は分離する。</h2><p>opt-inのwrite保護でreleaseやcredential directoryを不変にできます。DB読取り、認証情報、外向き通信先はidentityを考慮したread・network policyが必要なため、コマンド名判定とは分けた次段階として設計します。</p></div><pre><code>sudo osmanthus maintenance pause \
-  --path /srv/production/database \
-  --for 8h</code></pre><p>leaseは認証した接続元のkernel cgroupへ固定され、別login cgroupは遮断を維持します。</p></section>
 
       <section class="scope">
         <p class="eyebrow">対象外</p>
-        <h2>Osmanthusが担保しない範囲。</h2>
-        <p>Linux root、侵害されたkernel・boot chainは封じ込めません。TOTPは独立した承認と時間稼ぎであり、物理的な本人確認ではありません。Windows Server native版は未実装です。</p>
+        <h2>保護範囲を確認してください。</h2>
+        <p>Linux rootや侵害されたカーネルは防御対象外です。また、指定操作の変更を防ぐものであり、正規権限によるデータの読み取りや外部送信は防ぎません。</p>
         <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">セキュリティモデルを読む →</a>
         <a href="./guide.html">技術ガイドを読む →</a>
         <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md">運用runbookを読む →</a>
