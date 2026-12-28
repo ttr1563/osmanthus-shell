@@ -233,7 +233,9 @@ def main():
         run("dpkg", "--compare-versions", previous, "lt", candidate)
     # rc.1 assumes the two-argument inode_setattr hook. Only the Ubuntu
     # baseline can run it. Exercise offline package transitions on newer hosts.
-    live_upgrade = os.freedesktop_os_release()["ID"] == "ubuntu"
+    distribution = Path("/acceptance-guest").read_text().strip()
+    require(distribution in {"ubuntu", "debian", "fedora"}, "unexpected guest")
+    live_upgrade = distribution == "ubuntu"
     transitions = ["candidate", "previous", "candidate"]
     if not live_upgrade:
         print("Offline package upgrade and rollback before initial enrollment")

@@ -42,7 +42,7 @@ else
   sudo install -m644 dist/previous/*.deb "$guest/previous.deb"
   sudo install -m644 dist/deb/*.deb "$guest/candidate.deb"
 fi
-sudo touch "$guest/acceptance-guest"
+printf '%s\n' "$distribution" | sudo tee "$guest/acceptance-guest" >/dev/null
 sudo install -m755 scripts/test-installed-truncate.sh "$guest/truncate-test"
 sudo install -m644 scripts/ci/installed.py "$guest/installed.py"
 sudo install -m644 scripts/ci/acceptance.service "$guest/etc/systemd/system/acceptance.service"
