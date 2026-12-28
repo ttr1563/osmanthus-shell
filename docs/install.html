@@ -2,14 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex,nofollow"><meta name="description" content="Build and install the enforced Osmanthus Linux command guard.">
+    <meta name="description" content="Build and install the enforced Osmanthus Linux command guard.">
     <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="stylesheet" href="./styles.css">
     <title>Install Osmanthus</title>
   </head>
   <body>
     <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">Guide</a><a href="./ja/install.html" lang="ja">日本語</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">Installation</p><h1>Install Osmanthus on Linux.</h1><p class="lead">Build the reviewed release, install its system components, and choose what to protect.</p></div></header>
     <main class="docs">
-      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.2</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.3</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -17,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Build from Git</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout v0.2.0-rc.2
+git checkout v0.2.0-rc.3
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
@@ -37,7 +37,7 @@ sudo osmanthus policy protect add --path /srv/production \
   --action delete --action rename --action truncate
 sudo osmanthus policy service add --unit postgresql.service --action stop
 sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>Use a disposable directory and service for the first boundary tests and keep a console/recovery path before changing a login shell. Normal filesystem enforcement does not require <code>osmanthus run</code>. A protected service is controlled intentionally with <code>sudo osmanthus service start|stop|restart UNIT</code>.</p></section>
-      <section><h2>Authenticator rotation</h2><p>Run <code>sudo osmanthus policy auth rotate</code> while the current authenticator is available. Enroll a separate recovery authenticator or retain the enrollment secret in a protected offline store. Directly editing authentication files is not supported.</p></section>
+      <section><h2>Recover your authenticator</h2><p>Use a private console without session recording.</p><ol><li>Before losing access, run <code>sudo osmanthus policy auth recovery-code</code> with your current TOTP. Store the code offline. It appears once.</li><li>If you lose the device, run <code>sudo osmanthus policy auth recover</code>, enter the code and scan the QR. Confirm with the new TOTP to invalidate the old enrollment and consume the code.</li><li>Issue another code with the next TOTP. For planned changes, use <code>sudo osmanthus policy auth rotate</code> and reissue the code afterward.</li></ol></section>
       <section><h2>Remote entry points</h2><p>OpenSSH and local logins for an enrolled account enter through <code>osmanthus-shell</code>. AWS SSM can skip the login shell; use the repository's <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">custom Session document procedure</a>. Restrict IAM so operators can start only that document and cannot update it.</p></section>
       <section><h2>Uninstall</h2><p>Restore monitored login shells and decommission the kernel backend before removing the package.</p><pre><code>sudo osmanthus policy monitor remove 1001
 sudo osmanthus daemon decommission

@@ -26,6 +26,32 @@ pub fn require_root() -> Result<()> {
     Ok(())
 }
 
+/// Only a decision query may come from the local Polkit service account.
+/// The daemon supplies the kernel socket UID, never a UID from the request.
+pub fn require_service_decision_peer(uid: u32) -> Result<()> {
+    if uid == 0 || is_local_polkit_user(uid, &fs::read_to_string("/etc/passwd")?) {
+        return Ok(());
+    }
+    Err(OsmanthusError::RootRequired)
+}
+
+fn is_local_polkit_user(uid: u32, passwd: &str) -> bool {
+    let mut found = false;
+    for line in passwd.lines() {
+        let mut fields = line.split(':');
+        let name = fields.next();
+        let account_uid = fields.nth(1).and_then(|value| value.parse::<u32>().ok());
+        if name == Some("polkitd") || account_uid == Some(uid) {
+            // Reject duplicate names and shared UIDs.
+            if found || name != Some("polkitd") || account_uid != Some(uid) {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
 pub fn admin_state_dir() -> &'static Path {
     Path::new(ADMIN_STATE_DIR)
 }
@@ -252,6 +278,21 @@ mod tests {
 
     use super::*;
     use crate::policy::{CustomRule, RiskLevel};
+
+    #[test]
+    fn decision_peer_requires_a_unique_local_polkit_account() {
+        let account = "polkitd:x:987:987::/:/usr/sbin/nologin\n";
+        assert!(is_local_polkit_user(987, account));
+        assert!(!is_local_polkit_user(1000, account));
+        assert!(!is_local_polkit_user(987, ""));
+        for other in [
+            "operator:x:987:987::/:/bin/sh",
+            "polkitd:x:988:988::/:/bin/sh",
+            "polkitd:x:bad",
+        ] {
+            assert!(!is_local_polkit_user(987, &format!("{account}{other}")));
+        }
+    }
 
     fn store(temp: &TempDir) -> PolicyStore {
         PolicyStore::new(&temp.path().join("etc-osmanthus"), unsafe {

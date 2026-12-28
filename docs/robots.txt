@@ -1,2 +1,4 @@
 User-agent: *
-Disallow: /
+Allow: /osmanthus-shell/
+
+Sitemap: https://ttr1563.github.io/osmanthus-shell/sitemap.xml

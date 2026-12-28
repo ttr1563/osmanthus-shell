@@ -125,10 +125,7 @@ Its test requires two byte-identical builds while excluding historical package
 repositories, build output, and the legacy Homebrew formula.
 The deb builder maps native Linux `x86_64` to Debian `amd64` and `aarch64` to
 `arm64`. The deb and RPM builders deliberately reject cross-packaging and
-unsupported hosts. The current ABI and service-control package still require
-native ARM64 clean-host revalidation; prior ARM64 results do not accept the
-current revision. Each advertised distribution and architecture requires its
-own installed-package integration result.
+unsupported hosts. Verify each distribution and architecture separately.
 The retained Homebrew formula is historical Onyx packaging, not an Osmanthus
 installation path.
 Release engineering for the future signed repositories is documented in the
@@ -161,12 +158,19 @@ sudo systemctl enable --now osmanthusd
 osmanthus daemon status
 ```
 
-The QR/URI is displayed only during initialization. Enroll a separately
-controlled primary and recovery authenticator, or retain the enrollment secret
-in an approved offline store. Rotate it while the current authenticator is
-available with `sudo osmanthus policy auth rotate`; the previous secret is
-invalid immediately. This pre-release does not yet provide an accepted
-lost-authenticator recovery flow.
+Use a private console without session recording. While the authenticator works,
+run `sudo osmanthus policy auth recovery-code` and enter the current TOTP.
+Store the single-use code offline. It appears once. Reissuing it cancels the
+previous code.
+
+If you lose the device, run `sudo osmanthus policy auth recover`, enter the
+recovery code and scan the new QR. Confirm with the new app's TOTP. The
+policy stays in place. Successful recovery invalidates the old enrollment
+and consumes the code. Issue another code with the next TOTP.
+
+For a planned change, use `sudo osmanthus policy auth rotate` with the current
+TOTP. Rotation also invalidates the recovery code. If both credentials are
+lost, there is no unauthenticated reset.
 
 Add a real directory and the destructive actions to protect:
 
@@ -303,42 +307,37 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-This pre-release revision is not ready for a production release until all of the
-following are completed and tested from packages:
+[Package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52276266572)
+passed in QEMU on Ubuntu 24.04 and Fedora 44 (x86-64 and ARM64) and Debian
+13 (x86-64). They cover recovery, enforcement, maintenance, service control
+and removal. Only Ubuntu exercised rollback while enforcement was running.
 
-- clean-host Debian/Ubuntu amd64 install, upgrade, rollback, and uninstall;
-- current-ABI Ubuntu 24.04 arm64 enforcement and lifecycle revalidation;
-- an AWS SSM custom-document entry-point test;
-- a documented break-glass restore test for a lost policy-administrator authenticator;
-- packaged verification of opt-in non-truncating writes and long maintenance on
-  every advertised architecture;
-- packaged Polkit/D-Bus verification for protected and unrelated systemd services;
-- install and rollback from public, dedicated Osmanthus RPM and deb signing
-  identities and repository metadata.
+Stable publication still requires final candidate verification, a live SSM
+session, compatible live rollback tests on any additional supported hosts,
+and clean-host installation and rollback from dedicated signed repositories.
 
-Amazon Linux 2023 x86-64 package install, kernel enforcement, scoped
-maintenance, audit failure behavior, monitored PTY sessions, same-ABI upgrade
-and rollback, authenticated decommission, and uninstall have passed on kernel
-6.1. Local repository generation and signature verification have also passed
-with an ephemeral test identity; that does not prove the future public signing
-identity or clean-host repository bootstrap. Ubuntu 24.04 arm64 passed the prior
-ABI lifecycle, but the current ABI 5 descriptor-truncate fix still requires its
-native kernel 6.8 revalidation. These results must not be generalized to an
-untested distribution, architecture, entry point, or signing identity.
-
-The `v0.2.0-rc.2` source and documentation candidate does not publish packages
+The `v0.2.0-rc.3` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 
-These gates apply to the Linux release. A native Windows Server service/backend
-and Windows Server tests are a separate platform track; Windows support is not
-advertised until they pass. macOS native enforcement is deferred. WSL is Linux
-enforcement and is not a substitute for Windows Server support. The separate
-[Windows Server native track](docs/windows-server.md) defines its driver,
-service, packaging, test-environment, and acceptance boundaries without making
-a current support claim.
-
 ## Development checks
+
+The Linux verification workflow runs Rust and packaging regression checks on
+code-related pull requests. Push a matching `vX.Y.Z-rc.N` tag or select
+**Actions → Linux verification → Run workflow** on `main` or `develop` for
+the full suite. Other manual refs run regression checks only.
+For pre-merge acceptance, the repository owner can include `[linux-e2e]`
+in the title of a same-repository PR. Remove the marker before pushing changes
+that only need regression checks. RPM tests use a Fedora container.
+
+The standard runners run sequentially. Each builds deb and RPM packages
+and boots offline Ubuntu and Fedora guests. The amd64 runner also tests
+Debian. Ubuntu exercises live upgrades and rollback against rc.1. On Debian
+and Fedora, rc.1 cannot run on the newer inode_setattr interface, so package
+transitions run before enrollment. Live rollback on those kernels requires a
+compatible baseline. All guests check enforcement, restart, recovery,
+maintenance, Polkit, audit and removal. Update BASELINE in `.github/workflows/linux.yml` when changing the
+upgrade path. SSM and public repository bootstrap require separate tests.
 
 ```bash
 cargo fmt --all -- --check

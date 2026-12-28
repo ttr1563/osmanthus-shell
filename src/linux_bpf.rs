@@ -329,6 +329,38 @@ fn restore_link_pins(links: &mut [Link]) -> Result<()> {
     Ok(())
 }
 
+// Kernel backports can change this hook independently of the release number.
+fn select_setattr_hook(open: &mut skeleton::OpenOsmanthusLsmSkel<'_>) -> Result<()> {
+    use libbpf_rs::btf::{
+        Btf, ReferencesType,
+        types::{Func, FuncProto},
+    };
+    let btf = Btf::from_vmlinux().map_err(bpf_error("read kernel BTF"))?;
+    let proto = btf
+        .type_by_name::<Func>("bpf_lsm_inode_setattr")
+        .and_then(|func| btf.type_by_id::<FuncProto>(func.referenced_type_id()))
+        .ok_or_else(|| OsmanthusError::InvalidState("missing inode_setattr BTF".into()))?;
+    match proto.len() {
+        2 => open.progs.osmanthus_idmap_setattr.set_autoload(false),
+        3 => open.progs.osmanthus_inode_setattr.set_autoload(false),
+        n => {
+            return Err(OsmanthusError::InvalidState(format!(
+                "unsupported inode_setattr arity: {n}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn pin_setattr(skel: &mut OsmanthusLsmSkel<'_>, path: &str) -> Result<()> {
+    let links = &mut skel.links;
+    if links.osmanthus_idmap_setattr.is_some() {
+        pin_link(&mut links.osmanthus_idmap_setattr, path)
+    } else {
+        pin_link(&mut links.osmanthus_inode_setattr, path)
+    }
+}
+
 fn upgrade_pinned_programs() -> Result<()> {
     let mut object = MaybeUninit::<OpenObject>::uninit();
     let mut open = OsmanthusLsmSkelBuilder::default()
@@ -358,6 +390,7 @@ fn upgrade_pinned_programs() -> Result<()> {
         .osmanthus_events
         .reuse_pinned_map(EVENTS_MAP)
         .map_err(bpf_error("reuse event BPF map"))?;
+    select_setattr_hook(&mut open)?;
     let mut skeleton = open
         .load()
         .map_err(bpf_error("load replacement BPF programs"))?;
@@ -379,10 +412,7 @@ fn upgrade_pinned_programs() -> Result<()> {
             &mut skeleton.links.osmanthus_path_truncate,
             NEXT_LINK_PATHS[4],
         )?;
-        pin_link(
-            &mut skeleton.links.osmanthus_inode_setattr,
-            NEXT_LINK_PATHS[5],
-        )?;
+        pin_setattr(&mut skeleton, NEXT_LINK_PATHS[5])?;
         pin_link(&mut skeleton.links.osmanthus_file_open, NEXT_LINK_PATHS[6])?;
         pin_link(
             &mut skeleton.links.osmanthus_file_permission,
@@ -617,9 +647,10 @@ impl<'object> LinuxBpfSession<'object> {
         policy: &EnforcementPolicy,
     ) -> Result<Self> {
         policy.validate()?;
-        let open = OsmanthusLsmSkelBuilder::default()
+        let mut open = OsmanthusLsmSkelBuilder::default()
             .open(object)
             .map_err(bpf_error("open embedded BPF object"))?;
+        select_setattr_hook(&mut open)?;
         let skeleton = open.load().map_err(bpf_error("load BPF programs"))?;
         let mut session = Self { skeleton };
         session
@@ -748,10 +779,7 @@ impl<'object> LinuxBpfSession<'object> {
             &mut self.skeleton.links.osmanthus_path_truncate,
             LINK_PATHS[4],
         )?;
-        pin_link(
-            &mut self.skeleton.links.osmanthus_inode_setattr,
-            LINK_PATHS[5],
-        )?;
+        pin_setattr(&mut self.skeleton, LINK_PATHS[5])?;
         pin_link(&mut self.skeleton.links.osmanthus_file_open, LINK_PATHS[6])?;
         pin_link(
             &mut self.skeleton.links.osmanthus_file_permission,

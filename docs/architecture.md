@@ -83,6 +83,12 @@ the candidate file, so a policy rollback cannot expose a file/reload race. A
 protected denial is recorded before Polkit returns `NO`; daemon, policy, helper,
 or audit failure returns `NO`.
 
+The helper and daemon accept decision queries from root or the unique local
+`polkitd` account in `/etc/passwd`. The daemon checks the Unix socket peer UID
+independently of the subject named in the request. This permission cannot start
+or stop a service, change policy, or grant maintenance. The helper remains
+unprivileged when launched by `polkitd`.
+
 An intentional operation uses `sudo osmanthus service start|stop|restart UNIT`.
 The daemon requires UID 0, verifies the policy-administrator TOTP, records the
 authorization, and invokes absolute `/usr/bin/systemctl` with fixed arguments
