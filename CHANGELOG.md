@@ -3,6 +3,16 @@
 All notable changes are documented in this file. Versions follow Semantic
 Versioning after the initial `0.1.0` release.
 
+## [0.2.0-rc.3] - 2026-12-28
+
+- Issue a single-use recovery code before losing access to the administrator
+  authenticator. Confirm a replacement device without changing policy.
+- Allow the local Polkit account to query service decisions. Administrative
+  operations still require root and authentication.
+- Select the matching inode_setattr hook from kernel BTF for truncate protection.
+- Add installed-package tests for Ubuntu, Debian and Fedora, and publish a
+  sitemap for the English and Japanese guides.
+
 ## [0.2.0-rc.2] - 2026-12-01
 
 ### Changed

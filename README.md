@@ -307,24 +307,16 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-This pre-release revision is not ready for a production release until all of the
-following are completed and tested from packages:
+[Package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52276266572)
+passed in QEMU on Ubuntu 24.04 and Fedora 44 (x86-64 and ARM64) and Debian
+13 (x86-64). They cover recovery, enforcement, maintenance, service control
+and removal. Only Ubuntu exercised rollback while enforcement was running.
 
-- clean-host Debian/Ubuntu amd64 install, upgrade, rollback, and uninstall;
-- current-ABI Ubuntu 24.04 arm64 enforcement and lifecycle revalidation;
-- an AWS SSM custom-document entry-point test;
-- a documented break-glass restore test for a lost policy-administrator authenticator;
-- packaged verification of opt-in non-truncating writes and long maintenance on
-  every advertised architecture;
-- packaged Polkit/D-Bus verification for protected and unrelated systemd services;
-- install and rollback from public, dedicated Osmanthus RPM and deb signing
-  identities and repository metadata.
+Stable publication still requires final candidate verification, a live SSM
+session, compatible live rollback tests on any additional supported hosts,
+and clean-host installation and rollback from dedicated signed repositories.
 
-Ubuntu 24.04 amd64 and arm64 passed the previous develop build's package
-lifecycle and enforcement tests in QEMU. Each new candidate needs its own
-results, including recovery and service control.
-
-The `v0.2.0-rc.2` source and documentation candidate does not publish packages
+The `v0.2.0-rc.3` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 

@@ -9,7 +9,7 @@
   <body>
     <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">Guide</a><a href="./ja/install.html" lang="ja">日本語</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">Installation</p><h1>Install Osmanthus on Linux.</h1><p class="lead">Build the reviewed release, install its system components, and choose what to protect.</p></div></header>
     <main class="docs">
-      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.2</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.3</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -17,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Build from Git</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout v0.2.0-rc.2
+git checkout v0.2.0-rc.3
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
