@@ -306,7 +306,7 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-[Package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52288130806)
+[RC3 package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52288130806)
 passed in QEMU on Ubuntu 24.04 and Fedora 44 (x86-64 and ARM64) and Debian
 13 (x86-64). They cover recovery, enforcement, maintenance, service control
 and removal. Only Ubuntu exercised rollback while enforcement was running.
@@ -315,7 +315,7 @@ Stable publication requires compatible live rollback tests on any additional
 supported hosts and clean-host installation and rollback from dedicated signed
 repositories. A live SSM session is not required.
 
-The `v0.2.0-rc.3` source and documentation candidate does not publish packages
+The `v0.2.0-rc.4` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 

@@ -9,7 +9,7 @@
   <body>
     <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">技術ガイド</a><a href="../install.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">導入</p><h1>OsmanthusをLinuxへ導入する。</h1><p class="lead">確認済みのリリースをビルドし、システムへ配置して、保護対象を指定します。</p></div></header>
     <main class="docs">
-      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.3</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.4</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -17,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Gitからbuild</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout v0.2.0-rc.3
+git checkout v0.2.0-rc.4
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
