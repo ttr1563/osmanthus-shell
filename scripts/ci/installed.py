@@ -12,7 +12,12 @@ import pyotp
 
 
 def run(*argv, check=True):
-    return subprocess.run(argv, check=check, capture_output=True, text=True, timeout=90)
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=90)
+    if check and result.returncode:
+        if argv[0] in ("dpkg", "systemctl", "/truncate-test", "runuser"):
+            print(result.stderr[-1200:])
+        result.check_returncode()
+    return result
 
 
 def require(ok, reason):
@@ -28,6 +33,7 @@ def ready():
         if not status.returncode and "Kernel backend: Enforcing" in lines and f"Version: {version}" in lines:
             return
         time.sleep(1)
+    print(run("journalctl", "-u", "osmanthusd", "-n", "10", "--no-pager", check=False).stdout)
     raise RuntimeError("daemon not enforcing")
 
 
@@ -113,6 +119,8 @@ def main():
             "BPF LSM inactive")
     for path in ["/sys/kernel/btf/vmlinux", "/sys/fs/cgroup/cgroup.controllers"]:
         require(Path(path).exists(), path + " missing")
+    if not os.path.ismount("/sys/fs/bpf"):
+        run("mount", "-t", "bpf", "bpf", "/sys/fs/bpf")
     run("useradd", "-m", "-s", "/bin/bash", "cioperator")
     package("previous")
     previous = run("dpkg-query", "-W", "osmanthus").stdout.split()[1]

@@ -31,9 +31,12 @@ git worktree add --detach "$base/previous" 6214df0df3b7b979fde2d32fb5211f5bd41c0
   scripts/build-deb.sh 0.2.0-rc.1 dist/deb
 )
 guest=$base/root
-sudo debootstrap --variant=minbase --components=main,universe \
-  --include=systemd-sysv,dbus,polkitd,libelf1t64,python3-pexpect,python3-pyotp,util-linux,passwd \
-  noble "$guest" "$mirror"
+if ! sudo debootstrap --variant=minbase --components=main,universe \
+  --include=systemd-sysv,libpam-systemd,dbus,polkitd,libelf1t64,python3-pexpect,python3-pyotp,util-linux,passwd \
+  noble "$guest" "$mirror"; then
+  sudo tail -60 "$guest/debootstrap/debootstrap.log"
+  exit 1
+fi
 sudo touch "$guest/acceptance-guest"
 sudo install -m644 "$base"/previous/dist/deb/*.deb "$guest/previous.deb"
 sudo install -m644 dist/deb/*.deb "$guest/candidate.deb"

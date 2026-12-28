@@ -98,6 +98,10 @@ jobs:
             bash -euc '
               dnf install -y git-core cargo rust rustfmt gcc clang libbpf-devel elfutils-libelf-devel zlib-devel make pkgconf-pkg-config rpm-build systemd-rpm-macros
               git config --global --add safe.directory /src
+              # Fedora arm64 asm headers require __u128 before vendored libbpf headers.
+              if [[ "$(uname -m)" == aarch64 ]]; then
+                export LIBBPF_SYS_EXTRA_CFLAGS="-include /usr/include/linux/types.h"
+              fi
               scripts/build-rpm.sh "$VERSION" dist/rpm
               scripts/test-rpm.sh "$VERSION" "dist/rpm/$(rpm --eval "%{_target_cpu}")"
             '
