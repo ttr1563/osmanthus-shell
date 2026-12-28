@@ -145,7 +145,7 @@ active. Conversely, do not infer that shell transcripts are still being written
 while the daemon is down. Treat a daemon/audit outage as an incident and restore
 the service before normal operator work continues.
 
-## Login and AWS SSM onboarding
+## Login shell setup
 
 Registering a real shell changes only the selected non-root account and records
 its original shell for rollback. Both the real shell and `osmanthus-shell` must be
@@ -160,6 +160,8 @@ Keep a tested console/recovery path. `policy monitor remove UID` restores the
 recorded shell and refuses to overwrite unexpected concurrent shell changes.
 Removing the final managed login shell also removes `/usr/bin/osmanthus-shell`
 from `/etc/shells`.
+
+### Optional SSM terminal recording
 
 AWS SSM starts `sh` by default and can bypass the account login shell. Follow
 [`docs/ssm.md`](ssm.md) to create a custom Session document that executes

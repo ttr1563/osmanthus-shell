@@ -13,7 +13,7 @@ not require an `osmanthus run -- ...` prefix.
 
 1. A privileged, operating-system-managed daemon starts at boot and owns policy,
    approval state, verifier secrets, and audit files.
-2. SSH, SSM, local terminal, and automation shells explicitly enrolled in Osmanthus
+2. SSH, local terminal, and automation shells explicitly enrolled in Osmanthus
    are supervised from session creation through all descendant processes.
    Protected filesystem roots are enforced host-wide, independently of shell
    enrollment, so alternate interpreters do not bypass the resource boundary.
@@ -100,7 +100,10 @@ boundary cannot bypass policy.
 
 ### Linux server — first production target
 
-- Managed entry points: OpenSSH, AWS SSM, and local login shells.
+- Managed entry points include OpenSSH and local login shells.
+- [AWS Session Manager](ssm.md) is optional. A live SSM session is not a
+  Linux release requirement. Operators who enable SSM terminal recording
+  must verify their custom session document and IAM restrictions separately.
 - Managed descendants: direct commands, scripts, nested shells, and child
   processes created with `execve`/`execveat`.
 - Service management: a systemd unit for the privileged daemon.

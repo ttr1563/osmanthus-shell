@@ -1,4 +1,7 @@
-# AWS Systems Manager Session Manager
+# Optional AWS Session Manager integration
+
+Use this guide only if you need Osmanthus terminal recordings over SSM.
+Linux installation and filesystem protection do not require AWS access.
 
 Session Manager starts `sh` by default on Linux and does not have to enter
 through the account's login shell. Protected-root enforcement remains active
