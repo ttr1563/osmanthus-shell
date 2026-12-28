@@ -35,19 +35,19 @@ The packaged service keeps the policy files read-only while allowing only
 required for TOTP replay prevention and lockout state. Do not broaden the
 systemd `ReadWritePaths` entry to all of `/etc/osmanthus`.
 
-Initialization prints the TOTP enrollment once. While the current authenticator
-is available, rotate it and issue a new QR/URI with:
+Use a private console without session recording. While the authenticator works,
+run `sudo osmanthus policy auth recovery-code` and enter the current TOTP.
+Store the single-use code offline. It appears once. Reissuing it cancels the
+previous code.
 
-```bash
-sudo osmanthus policy auth rotate
-```
+If you lose the device, run `sudo osmanthus policy auth recover`, enter the
+recovery code and scan the new QR. Confirm with the new app's TOTP. The
+policy stays in place. Successful recovery invalidates the old enrollment
+and consumes the code. Issue another code with the next TOTP.
 
-The previous secret becomes invalid immediately. Enroll a separately controlled
-primary and recovery authenticator, or retain the enrollment secret in an
-approved offline store. If every copy is lost, do not edit or restore
-`/etc/osmanthus/admin` by hand: the current pre-release has no accepted
-lost-authenticator recovery flow. Its break-glass contract and packaged recovery
-test remain release gates.
+For a planned change, use `sudo osmanthus policy auth rotate` with the current
+TOTP. Rotation also invalidates the recovery code. If both credentials are
+lost, there is no unauthenticated reset.
 
 Add one existing canonical directory at a time:
 

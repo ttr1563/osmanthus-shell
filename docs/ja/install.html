@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex,nofollow"><meta name="description" content="強制保護版OsmanthusをLinuxへbuild・導入する方法。">
+    <meta name="description" content="強制保護版OsmanthusをLinuxへbuild・導入する方法。">
     <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="stylesheet" href="../styles.css">
     <title>Osmanthusの導入</title>
   </head>
@@ -37,7 +37,7 @@ sudo osmanthus policy protect add --path /srv/production \
   --action delete --action rename --action truncate
 sudo osmanthus policy service add --unit postgresql.service --action stop
 sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>最初の境界testは使い捨てdirectoryとserviceで行い、login shell変更前にconsole・復旧経路を確保します。通常のfilesystem保護に<code>osmanthus run</code>は不要です。保護serviceの意図した操作には<code>sudo osmanthus service start|stop|restart UNIT</code>を使用します。</p></section>
-      <section><h2>認証アプリの更新</h2><p>現在の認証アプリを利用できる間に<code>sudo osmanthus policy auth rotate</code>を実行します。復旧用の認証アプリも登録するか、登録情報を安全なオフライン環境へ保管してください。認証ファイルの直接編集には対応していません。</p></section>
+      <section><h2>認証アプリの復旧</h2><p>録画や入出力の記録がない管理用端末で操作してください。</p><ol><li>端末を紛失する前に <code>sudo osmanthus policy auth recovery-code</code> を実行し、現在の認証番号を入力します。一度だけ表示される復旧コードをオフラインで保管します。</li><li>紛失したら <code>sudo osmanthus policy auth recover</code> に復旧コードを入力し、新しいアプリでQRを読み取ります。新しい認証番号で確定すると、以前のアプリと復旧コードが無効になります。</li><li>次の認証番号で復旧コードを再発行します。計画的な機種変更には <code>sudo osmanthus policy auth rotate</code> を使い、変更後に再発行します。</li></ol></section>
       <section><h2>remote接続</h2><p>登録accountのOpenSSH・local loginは<code>osmanthus-shell</code>を通ります。AWS SSMはlogin shellを迂回できるため、repositoryの<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用Session document手順</a>を使用します。operatorがそのdocumentだけを開始でき、更新はできないようIAMを制限します。</p></section>
       <section><h2>アンインストール</h2><p>監視対象のログインシェルを元へ戻し、カーネルの保護を解除してからパッケージを削除します。</p><pre><code>sudo osmanthus policy monitor remove 1001
 sudo osmanthus daemon decommission

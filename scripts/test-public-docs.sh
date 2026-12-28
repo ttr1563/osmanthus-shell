@@ -72,6 +72,20 @@ fail_in_site \
   'Windows Server|WSL|macOS|release gate|clean-host|ephemeral test|blue-green|未実装|未受入' \
   'internal platform or release-engineering status found in the public site copy'
 
+fail_in_site 'noindex|nofollow' 'Public pages must allow indexing'
+site=https://ttr1563.github.io/osmanthus-shell
+grep -Fxq "Sitemap: $site/sitemap.xml" docs/robots.txt
+if grep -Ei '^Disallow:[[:space:]]*/' docs/robots.txt; then
+  echo 'Public site contains a crawler restriction' >&2
+  exit 1
+fi
+for file in "${site_pages[@]}"; do
+  path="${file#docs/}"
+  url="$site/${path%index.html}"
+  grep -Fq "rel=\"canonical\" href=\"$url\"" "$file"
+  grep -Fq "<loc>$url</loc>" docs/sitemap.xml
+done
+
 for page in index guide install; do
   english_sections="$(grep -c '<section' "docs/$page.html")"
   japanese_sections="$(grep -c '<section' "docs/ja/$page.html")"

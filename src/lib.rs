@@ -14,6 +14,7 @@ pub mod linux_daemon;
 pub mod login_shell;
 pub mod policy;
 pub mod protocol;
+pub mod recovery;
 pub mod state;
 pub mod system_policy;
 #[cfg(target_os = "linux")]

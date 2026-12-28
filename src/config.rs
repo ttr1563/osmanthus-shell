@@ -25,6 +25,8 @@ pub struct Config {
     pub issuer: String,
     pub account: String,
     pub totp_secret_base32: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) recovery_verifier: Option<[u8; 32]>,
     pub approval_ttl_seconds: i64,
     pub event_ttl_seconds: i64,
     pub max_auth_failures: u32,
@@ -49,6 +51,7 @@ impl Config {
             issuer,
             account,
             totp_secret_base32: data_encoding::BASE32_NOPAD.encode(&secret),
+            recovery_verifier: None,
             approval_ttl_seconds: 30,
             event_ttl_seconds: 600,
             max_auth_failures: 5,

@@ -125,10 +125,7 @@ Its test requires two byte-identical builds while excluding historical package
 repositories, build output, and the legacy Homebrew formula.
 The deb builder maps native Linux `x86_64` to Debian `amd64` and `aarch64` to
 `arm64`. The deb and RPM builders deliberately reject cross-packaging and
-unsupported hosts. The current ABI and service-control package still require
-native ARM64 clean-host revalidation; prior ARM64 results do not accept the
-current revision. Each advertised distribution and architecture requires its
-own installed-package integration result.
+unsupported hosts. Verify each distribution and architecture separately.
 The retained Homebrew formula is historical Onyx packaging, not an Osmanthus
 installation path.
 Release engineering for the future signed repositories is documented in the
@@ -161,12 +158,19 @@ sudo systemctl enable --now osmanthusd
 osmanthus daemon status
 ```
 
-The QR/URI is displayed only during initialization. Enroll a separately
-controlled primary and recovery authenticator, or retain the enrollment secret
-in an approved offline store. Rotate it while the current authenticator is
-available with `sudo osmanthus policy auth rotate`; the previous secret is
-invalid immediately. This pre-release does not yet provide an accepted
-lost-authenticator recovery flow.
+Use a private console without session recording. While the authenticator works,
+run `sudo osmanthus policy auth recovery-code` and enter the current TOTP.
+Store the single-use code offline. It appears once. Reissuing it cancels the
+previous code.
+
+If you lose the device, run `sudo osmanthus policy auth recover`, enter the
+recovery code and scan the new QR. Confirm with the new app's TOTP. The
+policy stays in place. Successful recovery invalidates the old enrollment
+and consumes the code. Issue another code with the next TOTP.
+
+For a planned change, use `sudo osmanthus policy auth rotate` with the current
+TOTP. Rotation also invalidates the recovery code. If both credentials are
+lost, there is no unauthenticated reset.
 
 Add a real directory and the destructive actions to protect:
 
@@ -316,27 +320,13 @@ following are completed and tested from packages:
 - install and rollback from public, dedicated Osmanthus RPM and deb signing
   identities and repository metadata.
 
-Amazon Linux 2023 x86-64 package install, kernel enforcement, scoped
-maintenance, audit failure behavior, monitored PTY sessions, same-ABI upgrade
-and rollback, authenticated decommission, and uninstall have passed on kernel
-6.1. Local repository generation and signature verification have also passed
-with an ephemeral test identity; that does not prove the future public signing
-identity or clean-host repository bootstrap. Ubuntu 24.04 arm64 passed the prior
-ABI lifecycle, but the current ABI 5 descriptor-truncate fix still requires its
-native kernel 6.8 revalidation. These results must not be generalized to an
-untested distribution, architecture, entry point, or signing identity.
+Ubuntu 24.04 amd64 and arm64 passed the previous develop build's package
+lifecycle and enforcement tests in QEMU. Each new candidate needs its own
+results, including recovery and service control.
 
 The `v0.2.0-rc.2` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
-
-These gates apply to the Linux release. A native Windows Server service/backend
-and Windows Server tests are a separate platform track; Windows support is not
-advertised until they pass. macOS native enforcement is deferred. WSL is Linux
-enforcement and is not a substitute for Windows Server support. The separate
-[Windows Server native track](docs/windows-server.md) defines its driver,
-service, packaging, test-environment, and acceptance boundaries without making
-a current support claim.
 
 ## Development checks
 
@@ -348,14 +338,12 @@ For pre-merge acceptance, the repository owner can include `[linux-e2e]`
 in the title of a same-repository PR. Remove the marker before pushing changes
 that only need regression checks. RPM tests use a Fedora container.
 
-The two standard public Ubuntu runners run sequentially. Each inspects native
-deb and RPM packages and boots an offline Ubuntu 24.04 QEMU guest for deb
-installation, upgrade and rollback against the pinned same-ABI rc.1 baseline,
-enforcement, TOTP maintenance, Polkit, audit and removal checks. Update the
-baseline in `scripts/ci/ubuntu-guest.sh` when changing the supported upgrade
-path. A missing kernel capability or missing guest success marker fails the job.
-Record the kernel version from the log. RPM host lifecycle, AWS SSM, public
-repository bootstrap and authenticator recovery require separate acceptance.
+The standard runners run sequentially. Each builds deb and RPM packages
+and boots offline Ubuntu and Fedora guests. The amd64 runner also tests
+Debian. The guests check installation, upgrade and rollback against the
+pinned rc.1 baseline, enforcement, recovery, maintenance, Polkit, audit and
+removal. Update BASELINE in `.github/workflows/linux.yml` when changing the
+upgrade path. SSM and public repository bootstrap require separate tests.
 
 ```bash
 cargo fmt --all -- --check

@@ -56,7 +56,10 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 50
+    env:
+      FEDORA_IMAGE: registry.fedoraproject.org/fedora@sha256:1b2d221135b763b7e77e6f0b0ff299eb57009791c1f92c944d55b840234eebd8
+      BASELINE: 6214df0df3b7b979fde2d32fb5211f5bd41c07da
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -66,6 +69,7 @@ jobs:
         id: deb
         shell: bash
         run: |
+          echo "RUNNER_KIND=${{ runner.environment }}" >> "$GITHUB_ENV"
           case "$(uname -m)" in
             aarch64) emulator=qemu-system-arm ;;
             x86_64) emulator=qemu-system-x86 ;;
@@ -83,18 +87,26 @@ jobs:
           if [[ "$(uname -m)" == x86_64 ]]; then
             scripts/test-source-package.sh "$version"
           fi
-      - name: Exercise installed deb in an isolated Ubuntu guest
-        env:
-          RUNNER_KIND: ${{ runner.environment }}
-        run: bash scripts/ci/ubuntu-guest.sh
+          previous="$RUNNER_TEMP/previous"
+          git worktree add --detach "$previous" "$BASELINE"
+          (cd "$previous" && scripts/build-deb.sh 0.2.0-rc.1 dist/deb)
+          mv "$previous/dist/deb" dist/previous
+          git worktree remove "$previous"
+      - name: Exercise installed deb in Debian
+        if: matrix.runner == 'ubuntu-24.04'
+        run: bash scripts/ci/linux-guest.sh debian
+      - name: Exercise installed deb in Ubuntu
+        if: ${{ !cancelled() && steps.deb.outcome == 'success' }}
+        run: bash scripts/ci/linux-guest.sh ubuntu
       - name: Build and inspect native RPM with systemd macros
         if: ${{ !cancelled() && steps.deb.outcome == 'success' }}
         env:
           VERSION: ${{ steps.deb.outputs.version }}
         run: |
-          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env VERSION \
+          mkdir -p dist/guest
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env VERSION --env BASELINE \
             --env CARGO_TARGET_DIR=/tmp/target --tmpfs /src/dist \
-            registry.fedoraproject.org/fedora@sha256:1b2d221135b763b7e77e6f0b0ff299eb57009791c1f92c944d55b840234eebd8 \
+            --volume "$PWD/dist/guest:/packages" "$FEDORA_IMAGE" \
             bash -euc '
               dnf install -y git-core cargo rust rustfmt gcc clang libbpf-devel elfutils-libelf-devel zlib-devel make pkgconf-pkg-config rpm-build systemd-rpm-macros
               git config --global --add safe.directory /src
@@ -104,4 +116,11 @@ jobs:
               fi
               scripts/build-rpm.sh "$VERSION" dist/rpm
               scripts/test-rpm.sh "$VERSION" "dist/rpm/$(rpm --eval "%{_target_cpu}")"
+              cp dist/rpm/*/Packages/osmanthus-*.rpm /packages/candidate.rpm
+              git -c safe.directory=/src/.git clone --no-local --no-checkout /src /tmp/baseline
+              cd /tmp/baseline
+              git checkout --detach "$BASELINE"
+              scripts/build-rpm.sh 0.2.0-rc.1 dist/rpm
+              cp dist/rpm/*/Packages/osmanthus-*.rpm /packages/previous.rpm
             '
+          bash scripts/ci/linux-guest.sh fedora

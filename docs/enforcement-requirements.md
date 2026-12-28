@@ -55,6 +55,17 @@ not require an `osmanthus run -- ...` prefix.
     privilege and administrator authentication, has a bounded lifetime, is
     fully audited, can be revoked early, and never survives a daemon restart.
 
+## Administrator recovery
+
+Administrator recovery is limited to TOTP re-enrollment. A root administrator
+must authenticate with the current TOTP to issue a single offline recovery
+code. Only a verifier is stored. Reissuing the code or rotating the authenticator
+invalidates the previous code. Recovery requires root, the code and proof of
+enrollment with the new authenticator. Successful recovery consumes the code,
+invalidates the old TOTP secret and preserves policy. Neither a recovery code
+nor root alone authorizes maintenance. Failed attempts are rate limited and
+audited without recording credentials. There is no reset without a credential.
+
 ## Protected resources and maintenance
 
 A policy names canonical absolute roots and the destructive operation classes
