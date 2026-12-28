@@ -53,7 +53,7 @@ pub fn issue(root: &Path, otp: &str, now: i64) -> Result<Zeroizing<String>> {
     })
 }
 
-fn checked_config(root: &Path, code: &str, now: i64) -> Result<Config> {
+fn checked_config(root: &Path, code: &str, now: i64) -> Result<(Config, AuthState)> {
     let config = config::load_config(root)?;
     let state = auth::unlocked_state(root, now)?;
     if code.len() == 32
@@ -61,7 +61,7 @@ fn checked_config(root: &Path, code: &str, now: i64) -> Result<Config> {
             .recovery_verifier
             .is_some_and(|digest| verifier(code, &config).verify_slice(&digest).is_ok())
     {
-        return Ok(config);
+        return Ok((config, state));
     }
     denied(root, &config, state, now)
 }
@@ -78,7 +78,7 @@ pub fn recover(
     now: i64,
     enroll: impl FnOnce(&Config) -> Result<(Zeroizing<String>, i64)>,
 ) -> Result<()> {
-    let current = {
+    let (current, _) = {
         let _lock = StateLock::acquire(root)?;
         checked_config(root, code, now)?
     };
@@ -90,9 +90,9 @@ pub fn recover(
     // Do not hold the daemon's authentication lock while the operator scans the QR.
     let (proof, confirmed_at) = enroll(&next)?;
     let _lock = StateLock::acquire(root)?;
-    let current = checked_config(root, code, confirmed_at)?;
+    let (current, state) = checked_config(root, code, confirmed_at)?;
     let Some(counter) = totp::verify_code(&next.totp_secret_base32, &proof, confirmed_at)? else {
-        return denied(root, &current, config::load_auth_state(root)?, confirmed_at);
+        return denied(root, &current, state, confirmed_at);
     };
     replace(
         root,
@@ -203,6 +203,28 @@ mod tests {
             let other = scope.spawn(attempt);
             assert_ne!(attempt(), other.join().unwrap());
         });
+    }
+
+    #[test]
+    fn expired_lockout_resets_enrollment_attempts() {
+        let (dir, old) = fixture();
+        let root = dir.path();
+        let code = issue(root, &otp(&old, NOW), NOW).unwrap();
+        for _ in 0..old.max_auth_failures {
+            assert!(recover(root, "wrong", NOW, proof).is_err());
+        }
+        let now = NOW + old.auth_lock_seconds;
+        assert!(matches!(
+            recover(root, &code, now, |_| Ok((
+                Zeroizing::new("invalid".into()),
+                now
+            ))),
+            Err(OsmanthusError::InvalidCode)
+        ));
+        let state = config::load_auth_state(root).unwrap();
+        assert_eq!(state.failed_attempts, 1);
+        assert_eq!(state.locked_until_unix, None);
+        recover(root, &code, now, proof).unwrap();
     }
 
     #[test]
