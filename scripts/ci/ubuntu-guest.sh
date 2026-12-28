@@ -4,7 +4,7 @@ set -euo pipefail
 case "${GITHUB_EVENT_NAME:-}" in
   push|workflow_dispatch) ;;
   pull_request)
-    jq -e '.action == "opened" and .pull_request.author_association == "OWNER" and
+    jq -e '.sender.login == .repository.owner.login and .pull_request.author_association == "OWNER" and
       .pull_request.head.repo.full_name == .repository.full_name' "$GITHUB_EVENT_PATH" >/dev/null ;;
   *) exit 1 ;;
 esac
