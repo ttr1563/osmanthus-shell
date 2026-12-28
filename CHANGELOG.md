@@ -3,6 +3,11 @@
 All notable changes are documented in this file. Versions follow Semantic
 Versioning after the initial `0.1.0` release.
 
+## [0.2.0-rc.4] - 2026-12-28
+
+- Clarify that AWS Session Manager is optional. The standard Linux setup
+  no longer asks operators to copy the SSM session template.
+
 ## [0.2.0-rc.3] - 2026-12-28
 
 - Issue a single-use recovery code before losing access to the administrator
