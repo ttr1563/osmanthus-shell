@@ -149,7 +149,7 @@ def main():
         sample.write_bytes(b"kept")
         approve("policy", "protect", "add", "--path", str(folder), "--action", action)
         if action == "truncate":
-            run("/truncate-test", folder)
+            run("/truncate-test", "--root", folder, "--acknowledge-disposable-root")
         else:
             def write():
                 with sample.open("r+b", buffering=0) as stream:
