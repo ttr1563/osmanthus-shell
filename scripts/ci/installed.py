@@ -83,6 +83,37 @@ def package(name):
             "wrong installed version")
 
 
+def check_socket_permissions():
+    # Connect as real guest users so the daemon checks SO_PEERCRED itself.
+    def request(user, kind, **fields):
+        frame = dict(protocol_version=2, request_id="permission-test", type=kind, **fields)
+        result = run("runuser", "-u", user, "--", "/usr/bin/python3", "-c", """
+import socket, sys
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(10)
+    client.connect("/run/osmanthus/osmanthusd.sock")
+    client.sendall(sys.argv[1].encode() + bytes([10]))
+    print(client.makefile().readline())
+""", json.dumps(frame))
+        return json.loads(result.stdout)
+
+    query = dict(unit="ordinary-ci.service", operation="stop",
+                 subject_uid=int(run("id", "-u", "cioperator").stdout), subject_pid=os.getpid())
+    require(request("cioperator", "service_control_decision", **query).get("code") == "root_required",
+            "ordinary account could query the daemon")
+    require(request("polkitd", "service_control_decision", **query)["type"] == "service_control_allowed",
+            "Polkit could not query the daemon")
+    for kind, fields in [
+        ("service_control", dict(unit="guarded-ci.service", operation="stop", authenticator_code="000000")),
+        ("maintenance_grant", dict(scope=str(target.parent), actions=["delete"], ttl_seconds=1,
+                                   authenticator_code="000000")),
+        ("policy_reload", dict(policy=dict(schema_version=1, protected_roots=[]))),
+        ("decommission", dict(authenticator_code="000000")),
+    ]:
+        response = request("polkitd", kind, **fields)
+        require(response.get("code") == "root_required", "unexpected Polkit privilege: " + kind)
+
+
 def services():
     units = ["guarded-ci.service", "ordinary-ci.service"]
     for unit in units:
@@ -91,6 +122,7 @@ def services():
     run("systemctl", "daemon-reload")
     run("systemctl", "start", *units)
     approve("policy", "service", "add", "--unit", units[0], "--action", "stop")
+    check_socket_permissions()
     # Allow both test units after the packaged rule to detect blanket denials.
     Path("/etc/polkit-1/rules.d/99-ci.rules").write_text("""
 polkit.addRule(function(action, subject) {
@@ -107,8 +139,12 @@ polkit.addRule(function(action, subject) {
     run(*stop, units[1])
     approve("service", "stop", units[0])
     for unit in units:
-        require(run("systemctl", "is-active", unit, check=False).stdout.strip() == "inactive",
-                "stop failed")
+        for _ in range(30):
+            if run("systemctl", "is-active", unit, check=False).stdout.strip() == "inactive":
+                break
+            time.sleep(0.2)
+        else:
+            raise RuntimeError("stop failed: " + unit)
 
 
 def main():
