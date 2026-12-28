@@ -458,9 +458,7 @@ int BPF_PROG(osmanthus_path_truncate, const struct path *path, int ret)
     return guard_dentry(BPF_CORE_READ(path, dentry), OSMANTHUS_TRUNCATE);
 }
 
-SEC("lsm/inode_setattr")
-int BPF_PROG(osmanthus_inode_setattr, struct dentry *dentry,
-             struct iattr *attr, int ret)
+static __always_inline int guard_setattr(struct dentry *dentry, struct iattr *attr, int ret)
 {
     unsigned int valid;
 
@@ -472,6 +470,21 @@ int BPF_PROG(osmanthus_inode_setattr, struct dentry *dentry,
     if (!(valid & OSMANTHUS_ATTR_SIZE))
         return 0;
     return guard_dentry(dentry, OSMANTHUS_TRUNCATE);
+}
+
+SEC("lsm/inode_setattr")
+int BPF_PROG(osmanthus_inode_setattr, struct dentry *dentry, struct iattr *attr, int ret)
+{
+    return guard_setattr(dentry, attr, ret);
+}
+
+struct mnt_idmap;
+
+SEC("lsm/inode_setattr")
+int BPF_PROG(osmanthus_idmap_setattr, const struct mnt_idmap *idmap,
+             struct dentry *dentry, struct iattr *attr, int ret)
+{
+    return guard_setattr(dentry, attr, ret);
 }
 
 SEC("lsm/file_open")

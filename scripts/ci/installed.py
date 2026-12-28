@@ -1,4 +1,4 @@
-"""Only for the offline Ubuntu guest built by ubuntu-guest.sh."""
+"""Only for disposable, offline Linux guests."""
 
 import errno
 import json
@@ -14,7 +14,7 @@ import pyotp
 def run(*argv, check=True):
     result = subprocess.run(argv, capture_output=True, text=True, timeout=90)
     if check and result.returncode:
-        if argv[0] in ("dpkg", "systemctl", "/truncate-test", "runuser"):
+        if argv[0] in ("dpkg", "rpm", "systemctl", "/truncate-test", "runuser"):
             print(result.stderr[-1200:])
         result.check_returncode()
     return result
@@ -49,7 +49,7 @@ def approve(*args):
     config = json.loads(Path("/etc/osmanthus/admin/config.json").read_text())
     child = pexpect.spawn("/usr/bin/osmanthus", list(args), encoding="utf8", timeout=60)
     try:
-        require(child.expect_exact(["Authenticator code:", pexpect.EOF, pexpect.TIMEOUT]) == 0,
+        require(child.expect_exact(["uthenticator code:", pexpect.EOF, pexpect.TIMEOUT]) == 0,
                 "missing authentication prompt")
         last_step = int(time.time()) // 30
         child.sendline(pyotp.TOTP(config["totp_secret_base32"]).at(last_step * 30))
@@ -61,7 +61,46 @@ def approve(*args):
     return output
 
 
+def recovery():
+    global last_step
+    print("Testing single-use recovery")
+    policy = Path("/etc/osmanthus/policy.json").read_bytes()
+    config = Path("/etc/osmanthus/admin/config.json")
+    before = json.loads(config.read_text())["totp_secret_base32"]
+    reply = approve("policy", "auth", "recovery-code")
+    code = reply.split("Recovery code (shown once): ")[1].splitlines()[0]
+    require(len(code) == 32 and code not in config.read_text(), "invalid recovery storage")
+    for first in [True, False]:
+        child = pexpect.spawn("/usr/bin/osmanthus", ["policy", "auth", "recover", "--no-qr"],
+                              encoding="utf8", timeout=60)
+        try:
+            require(child.expect_exact(["Recovery code:", pexpect.EOF, pexpect.TIMEOUT]) == 0,
+                    "missing recovery prompt")
+            child.sendline(code)
+            if first:
+                require(child.expect_exact(["New authenticator code:", pexpect.EOF, pexpect.TIMEOUT]) == 0,
+                        "missing confirmation prompt")
+                secret = child.before.split("?secret=")[1].split("&")[0]
+                require(before != secret, "recovery did not rotate the secret")
+                last_step = int(time.time()) // 30
+                child.sendline(pyotp.TOTP(secret).at(last_step * 30))
+            require(child.expect([pexpect.EOF, pexpect.TIMEOUT]) == 0, "recovery timed out")
+            if not first:
+                require("invalid authenticator code" in child.before, "unexpected replay result")
+        finally:
+            child.close(force=True)
+        require(child.exitstatus == (0 if first else 1), "unexpected recovery exit status")
+    require(json.loads(config.read_text())["totp_secret_base32"] == secret, "wrong enrollment")
+    require(Path("/etc/osmanthus/policy.json").read_bytes() == policy, "recovery changed policy")
+    audit = Path("/etc/osmanthus/admin/audit.jsonl").read_text()
+    require(all(value not in audit for value in (code, before, secret)), "credential in audit")
+    events = {json.loads(line)["action"] for line in audit.splitlines()}
+    require({"policy_recovery_code_issued", "policy_authenticator_recovered",
+             "policy_recovery_denied"} <= events, "missing recovery audit")
+
+
 target = Path("/srv/protected/kept")
+rpm_guest = Path("/candidate.rpm").exists()
 
 
 def denied(operation=target.unlink):
@@ -76,6 +115,13 @@ def denied(operation=target.unlink):
 
 def package(name):
     print("Installing", name)
+    if rpm_guest:
+        path = "/" + name + ".rpm"
+        run("rpm", "-U", "--oldpackage", path)
+        expected = run("rpm", "-qp", path).stdout.strip()
+        require(run("rpm", "-q", "osmanthus").stdout.strip() == expected,
+                "wrong RPM installed")
+        return
     path = "/" + name + ".deb"
     run("dpkg", "-i", path)
     version = run("dpkg-deb", "-f", path, "Version").stdout.strip()
@@ -127,14 +173,31 @@ def services():
     Path("/etc/polkit-1/rules.d/99-ci.rules").write_text("""
 polkit.addRule(function(action, subject) {
     if (subject.user == "cioperator" && action.id == "org.freedesktop.systemd1.manage-units"
-        && action.lookup("verb") == "stop"
+        && ["stop", "restart"].indexOf(action.lookup("verb")) >= 0
         && ["guarded-ci.service", "ordinary-ci.service"].indexOf(action.lookup("unit")) >= 0)
         return polkit.Result.YES;
 });
 """)
     run("systemctl", "restart", "polkit.service")
     stop = ["runuser", "-u", "cioperator", "--", "systemctl", "--no-ask-password", "stop"]
-    require(run(*stop, units[0], check=False).returncode != 0, "protected stop allowed")
+    def blocked():
+        for verb in ("stop", "restart"):
+            require(run(*stop[:-1], verb, units[0], check=False).returncode != 0,
+                    "protected operation allowed: " + verb)
+        run("systemctl", "is-active", units[0])
+
+    blocked()
+    run("systemctl", "stop", "osmanthusd")
+    denied()
+    blocked()
+    run("systemctl", "start", "osmanthusd")
+    ready()
+    audit = Path("/var/log/osmanthus/audit.jsonl")
+    audit.chmod(0o400)
+    try:
+        blocked()
+    finally:
+        audit.chmod(0o600)
     run("systemctl", "is-active", units[0])
     run(*stop, units[1])
     approve("service", "stop", units[0])
@@ -151,6 +214,8 @@ def main():
     require(Path("/acceptance-guest").exists() and not Path("/etc/osmanthus").exists(),
             "requires fresh CI guest")
     print(os.uname().machine, os.uname().release)
+    if not os.path.ismount("/sys/kernel/security"):
+        run("mount", "-t", "securityfs", "securityfs", "/sys/kernel/security")
     require("bpf" in Path("/sys/kernel/security/lsm").read_text().strip().split(","),
             "BPF LSM inactive")
     for path in ["/sys/kernel/btf/vmlinux", "/sys/fs/cgroup/cgroup.controllers"]:
@@ -159,9 +224,23 @@ def main():
         run("mount", "-t", "bpf", "bpf", "/sys/fs/bpf")
     run("useradd", "-m", "-s", "/bin/bash", "cioperator")
     package("previous")
-    previous = run("dpkg-query", "-W", "osmanthus").stdout.split()[1]
-    candidate = run("dpkg-deb", "-f", "/candidate.deb", "Version").stdout.strip()
-    run("dpkg", "--compare-versions", previous, "lt", candidate)
+    if rpm_guest:
+        require(run("rpm", "-qp", "/candidate.rpm").stdout != run("rpm", "-q", "osmanthus").stdout,
+                "RPM baseline equals candidate")
+    else:
+        previous = run("dpkg-query", "-W", "osmanthus").stdout.split()[1]
+        candidate = run("dpkg-deb", "-f", "/candidate.deb", "Version").stdout.strip()
+        run("dpkg", "--compare-versions", previous, "lt", candidate)
+    # rc.1 assumes the two-argument inode_setattr hook. Only the Ubuntu
+    # baseline can run it. Exercise offline package transitions on newer hosts.
+    distribution = Path("/acceptance-guest").read_text().strip()
+    require(distribution in {"ubuntu", "debian", "fedora"}, "unexpected guest")
+    live_upgrade = distribution == "ubuntu"
+    transitions = ["candidate", "previous", "candidate"]
+    if not live_upgrade:
+        print("Offline package upgrade and rollback before initial enrollment")
+        for name in transitions:
+            package(name)
     run("osmanthus", "policy", "init", "--no-qr", "--account", "ci")
     run("systemctl", "enable", "--now", "osmanthusd")
     ready()
@@ -170,10 +249,17 @@ def main():
     target.write_bytes(b"kept")
     approve("policy", "protect", "add", "--path", root, "--action", "delete")
     denied()
-    for name in ["candidate", "previous", "candidate"]:
-        package(name)
+    if live_upgrade:
+        for name in transitions:
+            package(name)
+            ready()
+            denied()
+    else:
+        run("systemctl", "restart", "osmanthusd")
         ready()
         denied()
+    recovery()
+    denied()
     require(run("rm", target, check=False).returncode != 0 and target.exists(), "rm allowed")
     outside = Path("/srv/outside")
     outside.touch()
@@ -220,8 +306,15 @@ def main():
                 "unexpected login shell")
     services()
     approve("daemon", "decommission")
-    run("dpkg", "--remove", "osmanthus")
+    if rpm_guest:
+        run("rpm", "-e", "osmanthus")
+    else:
+        run("dpkg", "--remove", "osmanthus")
     require(not Path("/sys/fs/bpf/osmanthus").exists(), "pins remain")
+    for path in ["/usr/bin/osmanthus", "/usr/bin/osmanthusd", "/usr/bin/osmanthus-shell",
+                 "/usr/libexec/osmanthus-polkit", "/usr/share/polkit-1/rules.d/00-osmanthus.rules",
+                 "/usr/lib/systemd/system/osmanthusd.service", "/lib/systemd/system/osmanthusd.service"]:
+        require(not Path(path).exists(), "retained package file: " + path)
     for path in ["policy.json", "policy.sha256", "admin/config.json", "admin/audit.jsonl"]:
         require(Path("/etc/osmanthus", path).is_file(), "lost " + path)
     events = {json.loads(line)["action"] for line in

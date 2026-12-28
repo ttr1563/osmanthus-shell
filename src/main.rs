@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, IsTerminal};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -18,6 +18,7 @@ use osmanthus_guard::login_shell;
 use osmanthus_guard::policy;
 use osmanthus_guard::policy::PolicyFile;
 use osmanthus_guard::protocol::{RequestBody, ResponseBody};
+use osmanthus_guard::recovery;
 use osmanthus_guard::state::{self, EventStatus, GuardEvent, StateLock};
 use osmanthus_guard::system_policy;
 use osmanthus_guard::{OsmanthusError, Result};
@@ -205,6 +206,13 @@ enum PolicyMaintenanceCommands {
 
 #[derive(Debug, Subcommand)]
 enum PolicyAuthCommands {
+    /// Issue one offline recovery code, replacing any previous code.
+    RecoveryCode,
+    /// Enroll a new authenticator with a previously issued recovery code.
+    Recover {
+        #[arg(long)]
+        no_qr: bool,
+    },
     /// Issue a new TOTP enrollment and invalidate the previous secret.
     Rotate {
         #[arg(long)]
@@ -947,6 +955,32 @@ fn policy_command(root: &Path, command: PolicyCommands) -> Result<u8> {
             ),
         },
         PolicyCommands::Auth { command } => match command {
+            PolicyAuthCommands::RecoveryCode => {
+                let root = recovery_terminal()?;
+                let otp =
+                    Zeroizing::new(rpassword::prompt_password("Current authenticator code: ")?);
+                let code = recovery::issue(root, &otp, OffsetDateTime::now_utc().unix_timestamp())?;
+                println!("Recovery code (shown once): {}", code.as_str());
+                println!("Store offline. Previous recovery codes are invalid.");
+                Ok(0)
+            }
+            PolicyAuthCommands::Recover { no_qr } => {
+                let root = recovery_terminal()?;
+                let code = Zeroizing::new(rpassword::prompt_password("Recovery code: ")?);
+                recovery::recover(
+                    root,
+                    &code,
+                    OffsetDateTime::now_utc().unix_timestamp(),
+                    |next| {
+                        print_enrollment(next, no_qr)?;
+                        let proof =
+                            Zeroizing::new(rpassword::prompt_password("New authenticator code: ")?);
+                        Ok((proof, OffsetDateTime::now_utc().unix_timestamp()))
+                    },
+                )?;
+                println!("Authenticator recovered. Issue a new recovery code with the next TOTP.");
+                Ok(0)
+            }
             PolicyAuthCommands::Rotate { account, no_qr } => {
                 rotate_policy_authenticator(account, no_qr)
             }
@@ -973,6 +1007,17 @@ fn policy_command(root: &Path, command: PolicyCommands) -> Result<u8> {
     }
 }
 
+fn recovery_terminal() -> Result<&'static Path> {
+    system_policy::require_root()?;
+    if !io::stdout().is_terminal() {
+        return Err(OsmanthusError::InvalidState(
+            "recovery requires a private terminal".into(),
+        ));
+    }
+    system_policy::load()?.ok_or(OsmanthusError::SystemPolicyNotInitialized)?;
+    Ok(system_policy::admin_state_dir())
+}
+
 fn rotate_policy_authenticator(account: Option<String>, no_qr: bool) -> Result<u8> {
     system_policy::require_root()?;
     let admin_root = system_policy::admin_state_dir();
@@ -991,25 +1036,16 @@ fn rotate_policy_authenticator(account: Option<String>, no_qr: bool) -> Result<u
     let code = Zeroizing::new(rpassword::prompt_password("Current authenticator code: ")?);
     let now = OffsetDateTime::now_utc().unix_timestamp();
     auth::with_verified_code(admin_root, &current, &code, now, || {
-        let previous_state = config::load_auth_state(admin_root)?;
-        config::replace_authenticator(admin_root, &replacement, &config::AuthState::default())?;
-        let mut record = AuditRecord::new("policy_authenticator_rotated")?;
-        record.result = Some(0);
-        if let Err(error) = audit::append(admin_root, &record) {
-            config::replace_authenticator(admin_root, &current, &previous_state).map_err(
-                |rollback_error| {
-                    OsmanthusError::InvalidState(format!(
-                        "authenticator audit failed ({error}); rollback also failed ({rollback_error})"
-                    ))
-                },
-            )?;
-            return Err(error);
-        }
-        Ok(())
+        recovery::replace(
+            admin_root,
+            &replacement,
+            &config::AuthState::default(),
+            "policy_authenticator_rotated",
+        )
     })?;
     println!("Policy administrator authenticator rotated.");
     print_enrollment(&replacement, no_qr)?;
-    println!("The previous TOTP secret is no longer accepted.");
+    println!("The previous TOTP secret and recovery code are no longer accepted.");
     Ok(0)
 }
 
