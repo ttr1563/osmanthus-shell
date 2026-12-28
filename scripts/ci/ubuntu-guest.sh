@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ ${RUNNER_KIND:-} == github-hosted ]]
-[[ ${GITHUB_EVENT_NAME:-} == push || ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]]
+case "${GITHUB_EVENT_NAME:-}" in
+  push|workflow_dispatch) ;;
+  pull_request)
+    jq -e '.action == "opened" and .pull_request.author_association == "OWNER" and
+      .pull_request.head.repo.full_name == .repository.full_name' "$GITHUB_EVENT_PATH" >/dev/null ;;
+  *) exit 1 ;;
+esac
 arch=$(dpkg --print-architecture)
 case "$arch" in
   amd64)

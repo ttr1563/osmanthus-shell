@@ -344,6 +344,9 @@ The Linux verification workflow runs Rust and packaging regression checks on
 code-related pull requests. Push a matching `vX.Y.Z-rc.N` tag or select
 **Actions → Linux verification → Run workflow** on `main` or `develop` for
 the full suite. Other manual refs run regression checks only.
+For pre-merge acceptance, the repository owner can include `[linux-e2e]`
+in the title when opening a same-repository PR. Later pushes run only regression
+checks, so verify the tested commit before using the result.
 
 The two standard public Ubuntu runners run sequentially. Each inspects native
 deb and RPM packages and boots an offline Ubuntu 24.04 QEMU guest for deb
