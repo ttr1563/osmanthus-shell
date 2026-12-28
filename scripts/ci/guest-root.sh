@@ -9,7 +9,7 @@ case "$2" in
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq
       apt-get install -y --no-install-recommends linux-image-amd64 initramfs-tools \
-        systemd-sysv libpam-systemd dbus polkitd libelf1t64 python3-pexpect python3-pyotp util-linux passwd
+        systemd-sysv libpam-systemd dbus polkitd libbpf1 libelf1t64 python3-pexpect python3-pyotp util-linux passwd
       apt-get clean
     '
     ;;
@@ -17,7 +17,7 @@ case "$2" in
     image=${FEDORA_IMAGE:?}
     setup='
       dnf install -y --setopt=install_weak_deps=False kernel-core kernel-modules-core dracut \
-        systemd systemd-udev dbus-broker polkit elfutils-libelf shadow-utils util-linux \
+        systemd systemd-udev dbus-broker polkit libbpf elfutils-libelf shadow-utils util-linux \
         python3-pexpect python3-pyotp rpm findutils procps-ng
       dnf clean all
       kernel=$(ls /usr/lib/modules | sort -V | tail -1)
@@ -33,6 +33,8 @@ docker start -a "$container"
 test "$(docker inspect -f '{{.State.ExitCode}}' "$container")" = 0
 mkdir "$guest"
 docker export "$container" | sudo tar --numeric-owner -xf - -C "$guest"
+# Container detection would skip kernel filesystem mounts in the booted VM.
+sudo unlink "$guest/.dockerenv" 2>/dev/null || test ! -e "$guest/.dockerenv"
 sudo mkdir -p "$guest/var/tmp" "$guest/srv" "$guest/run" "$guest/proc" "$guest/sys" "$guest/dev"
 sudo chmod 1777 "$guest/var/tmp"
 sudo truncate -s 0 "$guest/etc/machine-id"

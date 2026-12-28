@@ -214,6 +214,8 @@ def main():
     require(Path("/acceptance-guest").exists() and not Path("/etc/osmanthus").exists(),
             "requires fresh CI guest")
     print(os.uname().machine, os.uname().release)
+    if not os.path.ismount("/sys/kernel/security"):
+        run("mount", "-t", "securityfs", "securityfs", "/sys/kernel/security")
     require("bpf" in Path("/sys/kernel/security/lsm").read_text().strip().split(","),
             "BPF LSM inactive")
     for path in ["/sys/kernel/btf/vmlinux", "/sys/fs/cgroup/cgroup.controllers"]:
@@ -229,6 +231,14 @@ def main():
         previous = run("dpkg-query", "-W", "osmanthus").stdout.split()[1]
         candidate = run("dpkg-deb", "-f", "/candidate.deb", "Version").stdout.strip()
         run("dpkg", "--compare-versions", previous, "lt", candidate)
+    # rc.1 assumes the two-argument inode_setattr hook. Only the Ubuntu
+    # baseline can run it. Exercise offline package transitions on newer hosts.
+    live_upgrade = os.freedesktop_os_release()["ID"] == "ubuntu"
+    transitions = ["candidate", "previous", "candidate"]
+    if not live_upgrade:
+        print("Offline package upgrade and rollback before initial enrollment")
+        for name in transitions:
+            package(name)
     run("osmanthus", "policy", "init", "--no-qr", "--account", "ci")
     run("systemctl", "enable", "--now", "osmanthusd")
     ready()
@@ -237,8 +247,13 @@ def main():
     target.write_bytes(b"kept")
     approve("policy", "protect", "add", "--path", root, "--action", "delete")
     denied()
-    for name in ["candidate", "previous", "candidate"]:
-        package(name)
+    if live_upgrade:
+        for name in transitions:
+            package(name)
+            ready()
+            denied()
+    else:
+        run("systemctl", "restart", "osmanthusd")
         ready()
         denied()
     recovery()

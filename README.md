@@ -340,9 +340,11 @@ that only need regression checks. RPM tests use a Fedora container.
 
 The standard runners run sequentially. Each builds deb and RPM packages
 and boots offline Ubuntu and Fedora guests. The amd64 runner also tests
-Debian. The guests check installation, upgrade and rollback against the
-pinned rc.1 baseline, enforcement, recovery, maintenance, Polkit, audit and
-removal. Update BASELINE in `.github/workflows/linux.yml` when changing the
+Debian. Ubuntu exercises live upgrades and rollback against rc.1. On Debian
+and Fedora, rc.1 cannot run on the newer inode_setattr interface, so package
+transitions run before enrollment. Live rollback on those kernels requires a
+compatible baseline. All guests check enforcement, restart, recovery,
+maintenance, Polkit, audit and removal. Update BASELINE in `.github/workflows/linux.yml` when changing the
 upgrade path. SSM and public repository bootstrap require separate tests.
 
 ```bash

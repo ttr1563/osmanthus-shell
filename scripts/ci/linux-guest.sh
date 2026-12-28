@@ -68,6 +68,27 @@ else
     sudo install -m644 "$guest"/boot/initrd.img-*-amd64 initrd
   fi
 fi
+# Ubuntu 24.04 QEMU cannot unpack Fedora's Zstandard EFI zboot wrapper.
+if [[ $arch == arm64 && $distribution == fedora ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import struct
+import subprocess
+
+image = Path("vmlinuz").read_bytes()
+if image[4:8] == b"zimg" and image[24:29] == b"zstd\0":
+    offset, length = struct.unpack_from("<II", image, 8)
+    payload = image[offset:offset + length]
+    # Some kernel builds append the original size after the compressed frame.
+    raw = subprocess.run(["zstd", "-dc"], input=payload, capture_output=True)
+    if raw.returncode and payload[-4:] == struct.pack("<I", len(raw.stdout)):
+        raw = subprocess.run(["zstd", "-dc"], input=payload[:-4], capture_output=True)
+    raw.check_returncode()
+    if raw.stdout[56:60] != b"ARM\x64":
+        raise RuntimeError("Invalid arm64 kernel image")
+    Path("vmlinuz").write_bytes(raw.stdout)
+PY
+fi
 if [[ $arch == arm64 ]] && gzip -t vmlinuz 2>/dev/null; then
   gzip -dc vmlinuz > Image
   mv Image vmlinuz
