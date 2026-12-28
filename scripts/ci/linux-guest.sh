@@ -86,7 +86,9 @@ if image[4:8] == b"zimg" and image[24:29] == b"zstd\0":
     raw.check_returncode()
     if raw.stdout[56:60] != b"ARM\x64":
         raise RuntimeError("Invalid arm64 kernel image")
-    Path("vmlinuz").write_bytes(raw.stdout)
+    output = Path("Image")
+    output.write_bytes(raw.stdout)
+    output.replace("vmlinuz")
 PY
 fi
 if [[ $arch == arm64 ]] && gzip -t vmlinuz 2>/dev/null; then
