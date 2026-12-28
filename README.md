@@ -340,6 +340,20 @@ a current support claim.
 
 ## Development checks
 
+The Linux verification workflow runs Rust and packaging regression checks on
+code-related pull requests. Push a matching `vX.Y.Z-rc.N` tag or select
+**Actions → Linux verification → Run workflow** on `main` or `develop` for
+the full suite. Other manual refs run regression checks only.
+
+The two standard public Ubuntu runners run sequentially. Each inspects native
+deb and RPM packages and boots an offline Ubuntu 24.04 QEMU guest for deb
+installation, upgrade and rollback against the pinned same-ABI rc.1 baseline,
+enforcement, TOTP maintenance, Polkit, audit and removal checks. Update the
+baseline in `scripts/ci/ubuntu-guest.sh` when changing the supported upgrade
+path. A missing kernel capability or missing guest success marker fails the job.
+Record the kernel version from the log. RPM host lifecycle, AWS SSM, public
+repository bootstrap and authenticator recovery require separate acceptance.
+
 ```bash
 cargo fmt --all -- --check
 cargo test --locked --all-targets --all-features

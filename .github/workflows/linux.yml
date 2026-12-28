@@ -1,0 +1,83 @@
+name: Linux verification
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'bpf/**'
+      - 'Cargo.*'
+      - build.rs
+      - 'ops/**'
+      - 'packaging/**'
+      - 'scripts/**'
+      - '.github/workflows/linux.yml'
+  push:
+    tags: ['v*.*.*-rc.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    if: github.repository == 'ttr1563/osmanthus-shell' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang libbpf-dev libelf-dev zlib1g-dev
+          cargo fmt --all -- --check
+          cargo test --locked --all-targets --all-features
+          scripts/test-package-version.sh
+          scripts/test-public-docs.sh
+
+  acceptance:
+    needs: regression
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and inspect native packages
+        shell: bash
+        run: |
+          case "$(uname -m)" in
+            aarch64) emulator=qemu-system-arm ;;
+            x86_64) emulator=qemu-system-x86 ;;
+            *) exit 1 ;;
+          esac
+          sudo apt-get update -qq
+          sudo apt-get install -y "$emulator" debootstrap rpm clang libbpf-dev libelf-dev zlib1g-dev
+          version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          scripts/build-deb.sh "$version" dist/deb
+          scripts/test-deb.sh "$version" dist/deb
+          scripts/build-rpm.sh "$version" dist/rpm
+          scripts/test-rpm.sh "$version" "dist/rpm/$(rpm --eval '%{_target_cpu}')"
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            scripts/test-source-package.sh "$version"
+          fi
+      - name: Exercise installed deb in an isolated Ubuntu guest
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/ci/ubuntu-guest.sh
