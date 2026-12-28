@@ -1,0 +1,12 @@
+[Unit]
+After=dbus.service
+Wants=dbus.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+TimeoutStartSec=20min
+StandardOutput=tty
+TTYPath=/dev/console
+ExecStart=/usr/bin/python3 -u /installed.py
