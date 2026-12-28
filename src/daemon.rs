@@ -479,7 +479,7 @@ impl<A: AdministratorAuthenticator, L: DaemonAuditSink, B: EnforcementBackend> D
                 subject_uid,
                 subject_pid,
             } => {
-                require_root_peer(peer_uid)?;
+                crate::system_policy::require_service_decision_peer(peer_uid)?;
                 let self_stop = unit == OSMANTHUSD_SERVICE
                     && operation.actions().contains(&ServiceAction::Stop);
                 if !self_stop && !self.engine.protects_service_operation(&unit, operation) {

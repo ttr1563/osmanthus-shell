@@ -26,9 +26,7 @@ enum Decision {
 }
 
 fn evaluate(arguments: Vec<String>) -> Result<Decision> {
-    if unsafe { libc::geteuid() } != 0 {
-        return Err(OsmanthusError::RootRequired);
-    }
+    system_policy::require_service_decision_peer(unsafe { libc::geteuid() })?;
     let [unit, verb, pid] = arguments.as_slice() else {
         return Err(OsmanthusError::InvalidState(
             "expected UNIT VERB SUBJECT_PID".to_owned(),
