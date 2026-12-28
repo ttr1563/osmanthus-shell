@@ -9,7 +9,7 @@
   <body>
     <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">Guide</a><a href="./ja/install.html" lang="ja">日本語</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">Installation</p><h1>Install Osmanthus on Linux.</h1><p class="lead">Build the reviewed release, install its system components, and choose what to protect.</p></div></header>
     <main class="docs">
-      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.3</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.4</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -17,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Build from Git</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout v0.2.0-rc.3
+git checkout v0.2.0-rc.4
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
@@ -26,8 +26,7 @@ sudo install -m0755 target/release/osmanthus-shell /usr/bin/osmanthus-shell
 sudo install -D -m0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-polkit
 sudo install -m0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
 sudo install -D -m0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
-sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus
-sudo install -D -m0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/osmanthus-session.json</code></pre><p>Polkit is required when protecting systemd service operations.</p></section>
+sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus</code></pre><p>Polkit is required when protecting systemd service operations.</p></section>
       <section><h2>Initialize and verify</h2><pre><code>sudo osmanthus policy init --account production-policy-admin
 sudo systemctl daemon-reload
 sudo systemctl enable --now osmanthusd
@@ -38,7 +37,7 @@ sudo osmanthus policy protect add --path /srv/production \
 sudo osmanthus policy service add --unit postgresql.service --action stop
 sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>Use a disposable directory and service for the first boundary tests and keep a console/recovery path before changing a login shell. Normal filesystem enforcement does not require <code>osmanthus run</code>. A protected service is controlled intentionally with <code>sudo osmanthus service start|stop|restart UNIT</code>.</p></section>
       <section><h2>Recover your authenticator</h2><p>Use a private console without session recording.</p><ol><li>Before losing access, run <code>sudo osmanthus policy auth recovery-code</code> with your current TOTP. Store the code offline. It appears once.</li><li>If you lose the device, run <code>sudo osmanthus policy auth recover</code>, enter the code and scan the QR. Confirm with the new TOTP to invalidate the old enrollment and consume the code.</li><li>Issue another code with the next TOTP. For planned changes, use <code>sudo osmanthus policy auth rotate</code> and reissue the code afterward.</li></ol></section>
-      <section><h2>Remote entry points</h2><p>OpenSSH and local logins for an enrolled account enter through <code>osmanthus-shell</code>. AWS SSM can skip the login shell; use the repository's <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">custom Session document procedure</a>. Restrict IAM so operators can start only that document and cannot update it.</p></section>
+      <section><h2>Remote access</h2><p>OpenSSH and local logins for an enrolled account enter through <code>osmanthus-shell</code>.</p><p>AWS SSM is optional. To record terminal input and output over SSM, follow the <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">session document and IAM setup guide</a>.</p></section>
       <section><h2>Uninstall</h2><p>Restore monitored login shells and decommission the kernel backend before removing the package.</p><pre><code>sudo osmanthus policy monitor remove 1001
 sudo osmanthus daemon decommission
 sudo dnf remove osmanthus        # or: sudo apt-get remove osmanthus</code></pre><p>Policy and audit records are retained. Existing Onyx installations should follow the <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/legacy-onyx.md">migration notes</a>.</p></section>

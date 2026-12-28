@@ -74,7 +74,7 @@ renamed binary cannot bypass a protected delete by avoiding the `rm` name.
 
 See [architecture](docs/architecture.md), the authoritative
 [enforcement requirements](docs/enforcement-requirements.md), the
-[operations runbook](docs/operations.md), and the dedicated
+[operations runbook](docs/operations.md), and the optional
 [AWS SSM entry-point procedure](docs/ssm.md).
 
 ## Build from source
@@ -97,7 +97,6 @@ sudo install -D -m 0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-p
 sudo install -m 0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
 sudo install -D -m 0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
 sudo install -m 0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus
-sudo install -D -m 0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/osmanthus-session.json
 ```
 
 RPM and deb build scripts are available for release engineering:
@@ -208,9 +207,9 @@ the monitored UID restores the recorded real shell. Removing the final managed
 login shell also removes the Osmanthus entry from `/etc/shells`. Omitting
 `--shell` enrolls exec evidence only and does not change the login account.
 
-AWS SSM does not necessarily enter through the account login shell. Use the
-custom Session document and IAM restrictions in [docs/ssm.md](docs/ssm.md) to
-obtain PTY evidence for SSM sessions. The protected-root kernel boundary remains
+AWS SSM is optional. To record SSM terminal sessions, use the
+custom Session document and IAM restrictions in [docs/ssm.md](docs/ssm.md) for that entry point.
+The protected-root kernel boundary remains
 active even when a remote entry point is not enrolled for transcript capture.
 
 ## Normal operation
@@ -307,16 +306,16 @@ network controls are designed but not yet advertised as enforced features. See
 
 ## Current Linux release gates
 
-[Package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52276266572)
+[RC3 package tests](https://github.com/ttr1563/osmanthus-shell/actions/runs/52288130806)
 passed in QEMU on Ubuntu 24.04 and Fedora 44 (x86-64 and ARM64) and Debian
 13 (x86-64). They cover recovery, enforcement, maintenance, service control
 and removal. Only Ubuntu exercised rollback while enforcement was running.
 
-Stable publication still requires final candidate verification, a live SSM
-session, compatible live rollback tests on any additional supported hosts,
-and clean-host installation and rollback from dedicated signed repositories.
+Stable publication requires compatible live rollback tests on any additional
+supported hosts and clean-host installation and rollback from dedicated signed
+repositories. A live SSM session is not required.
 
-The `v0.2.0-rc.3` source and documentation candidate does not publish packages
+The `v0.2.0-rc.4` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 
@@ -337,7 +336,7 @@ and Fedora, rc.1 cannot run on the newer inode_setattr interface, so package
 transitions run before enrollment. Live rollback on those kernels requires a
 compatible baseline. All guests check enforcement, restart, recovery,
 maintenance, Polkit, audit and removal. Update BASELINE in `.github/workflows/linux.yml` when changing the
-upgrade path. SSM and public repository bootstrap require separate tests.
+upgrade path. Public repository bootstrap requires a separate test.
 
 ```bash
 cargo fmt --all -- --check

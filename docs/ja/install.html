@@ -9,7 +9,7 @@
   <body>
     <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">技術ガイド</a><a href="../install.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">導入</p><h1>OsmanthusをLinuxへ導入する。</h1><p class="lead">確認済みのリリースをビルドし、システムへ配置して、保護対象を指定します。</p></div></header>
     <main class="docs">
-      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.3</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
+      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.4</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
 grep -qw bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
 systemctl --version
@@ -17,7 +17,7 @@ sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_
       <section><h2>Gitからbuild</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 git fetch origin
-git checkout v0.2.0-rc.3
+git checkout v0.2.0-rc.4
 cargo build --release --locked
 
 sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
@@ -26,8 +26,7 @@ sudo install -m0755 target/release/osmanthus-shell /usr/bin/osmanthus-shell
 sudo install -D -m0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-polkit
 sudo install -m0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
 sudo install -D -m0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
-sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus
-sudo install -D -m0644 ops/ssm/osmanthus-session.json /usr/share/osmanthus/ssm/osmanthus-session.json</code></pre><p>systemdサービスの操作を保護する場合はPolkitが必要です。</p></section>
+sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus</code></pre><p>systemdサービスの操作を保護する場合はPolkitが必要です。</p></section>
       <section><h2>初期化と確認</h2><pre><code>sudo osmanthus policy init --account production-policy-admin
 sudo systemctl daemon-reload
 sudo systemctl enable --now osmanthusd
@@ -38,7 +37,7 @@ sudo osmanthus policy protect add --path /srv/production \
 sudo osmanthus policy service add --unit postgresql.service --action stop
 sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>最初の境界testは使い捨てdirectoryとserviceで行い、login shell変更前にconsole・復旧経路を確保します。通常のfilesystem保護に<code>osmanthus run</code>は不要です。保護serviceの意図した操作には<code>sudo osmanthus service start|stop|restart UNIT</code>を使用します。</p></section>
       <section><h2>認証アプリの復旧</h2><p>録画や入出力の記録がない管理用端末で操作してください。</p><ol><li>端末を紛失する前に <code>sudo osmanthus policy auth recovery-code</code> を実行し、現在の認証番号を入力します。一度だけ表示される復旧コードをオフラインで保管します。</li><li>紛失したら <code>sudo osmanthus policy auth recover</code> に復旧コードを入力し、新しいアプリでQRを読み取ります。新しい認証番号で確定すると、以前のアプリと復旧コードが無効になります。</li><li>次の認証番号で復旧コードを再発行します。計画的な機種変更には <code>sudo osmanthus policy auth rotate</code> を使い、変更後に再発行します。</li></ol></section>
-      <section><h2>remote接続</h2><p>登録accountのOpenSSH・local loginは<code>osmanthus-shell</code>を通ります。AWS SSMはlogin shellを迂回できるため、repositoryの<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用Session document手順</a>を使用します。operatorがそのdocumentだけを開始でき、更新はできないようIAMを制限します。</p></section>
+      <section><h2>リモート接続</h2><p>監視対象のアカウントでは、SSHやローカルログイン時に<code>osmanthus-shell</code>が起動します。</p><p>AWS SSMは任意です。SSM経由の端末入出力も記録する場合は、<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用のセッションドキュメントとIAMの設定手順</a>を参照してください。</p></section>
       <section><h2>アンインストール</h2><p>監視対象のログインシェルを元へ戻し、カーネルの保護を解除してからパッケージを削除します。</p><pre><code>sudo osmanthus policy monitor remove 1001
 sudo osmanthus daemon decommission
 sudo dnf remove osmanthus        # または: sudo apt-get remove osmanthus</code></pre><p>ポリシーと監査ログは保持されます。Onyxから移行する場合は<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/legacy-onyx.md">移行手順</a>を参照してください。</p></section>
