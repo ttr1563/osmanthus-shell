@@ -315,7 +315,7 @@ Stable publication requires compatible live rollback tests on any additional
 supported hosts and clean-host installation and rollback from dedicated signed
 repositories. A live SSM session is not required.
 
-The `v0.2.0-rc.5` source and documentation candidate does not publish packages
+The `v0.2.0-rc.6` source and documentation candidate does not publish packages
 or enter the stable APT/DNF channels. Signed repository publication follows
 clean-host candidate acceptance and its observation period.
 
