@@ -48,7 +48,7 @@ sudo bpftool feature probe kernel | grep -w bpf_loop</code></pre>
         <section id="build">
           <h2>Build a package</h2>
           <p>Install Git, Rust 1.91 or later, rustfmt, a C compiler, clang/LLVM and development headers for libelf, zlib and libbpf. This example uses a release candidate.</p>
-          <pre><code>git clone --branch v0.2.0-rc.4 https://github.com/ttr1563/osmanthus-shell.git
+          <pre><code>git clone --branch v0.2.0-rc.5 https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
 VERSION=$(git describe --tags --exact-match)
 VERSION=${VERSION#v}</code></pre>
