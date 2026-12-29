@@ -1,32 +1,84 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="How Osmanthus enforces protected filesystem roots and selected systemd service operations on Linux.">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/guide.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/guide.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/guide.html"><link rel="stylesheet" href="./styles.css">
-    <title>How Osmanthus works</title>
-  </head>
-  <body>
-    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./install.html">Install</a><a href="./ja/guide.html" lang="ja">日本語</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">Technical guide</p><h1>Protection follows the resource, not the command name.</h1><p class="lead">A root daemon, pinned Linux BPF LSM links, Polkit mediation, and scoped TOTP maintenance form the enforced boundary.</p></div></header>
-    <main class="docs">
-      <section><h2>Runtime flow</h2><div class="flow-diagram"><div class="node"><strong>1. Normal command</strong><span>No Osmanthus prefix</span></div><div class="node"><strong>2. Kernel hook</strong><span>Target ancestry + action</span></div><div class="node"><strong>3. Decision</strong><span>Allow, lease, or deny</span></div><div class="node"><strong>4. Evidence</strong><span>Local JSONL event</span></div><div class="node"><strong>5. Maintenance</strong><span>Scoped TOTP lease</span></div></div><p>A process may start, but a selected delete, rename or exchange, direct truncate, write, chmod, or chown below a protected root is rejected before the target changes. Using Python or another binary does not bypass the same kernel operation. Hard links into or out of a protected tree are always denied, and roots containing existing hard-linked files cannot be enrolled.</p></section>
-      <section><h2>Scope</h2><table class="state-table"><thead><tr><th>Input</th><th>Effect</th></tr></thead><tbody><tr><td>Unprotected path</td><td>Normal operating-system behavior.</td></tr><tr><td>Protected path + selected action</td><td>Denied before the change and recorded in the audit log.</td></tr><tr><td>Matching maintenance lease</td><td>Temporarily allowed for the selected path, action, and caller cgroup.</td></tr><tr><td>Mount below a protected root</td><td>Denied to preserve the protection boundary.</td></tr></tbody></table><p class="callout"><strong>Write protection:</strong> <code>write</code> is optional. Stop existing writers before enabling it.</p></section>
-      <section><h2>Daemon and failure behavior</h2><p><code>osmanthusd</code> manages policy updates, TOTP verification, maintenance leases, sessions, and local audit records. BPF enforcement remains attached if the daemon restarts, while active maintenance leases are cleared.</p></section>
-      <section><h2>Shell evidence</h2><p>Enrolled accounts can record executed commands or use <code>osmanthus-shell</code> to capture terminal input and output. Removing shell monitoring restores the original login shell.</p><p>Terminal transcripts can contain typed secrets and application output. They are stored locally and are not automatically redacted.</p><p>AWS SSM can bypass the account login shell. Use the provided restricted Session document when terminal evidence is required.</p></section>
-      <section><h2>Policy and authentication</h2><p>The policy and digest are root-owned read-only files under <code>/etc/osmanthus</code>. Structured changes require root and the policy-administrator TOTP. Policy values are inspectable configuration, not encrypted secrets.</p><pre><code>sudo osmanthus policy protect add --path /srv/production \
-  --action delete --action rename --action truncate --action write
-
-sudo osmanthus maintenance grant \
-  --path /srv/production/releases/old --action delete --for 5m
-
-sudo osmanthus policy maintenance set --default 15m --maximum 12h
-sudo osmanthus maintenance pause --path /srv/production/database --for 8h</code></pre><p>The daemon binds each lease to the Unix-socket caller's kernel cgroup. Another login cgroup remains blocked, while every process already sharing the bound cgroup receives the lease. Use a dedicated transient systemd service for SSM or service entry points that may share a cgroup. Hard-link boundary changes are never enabled by a lease.</p></section>
-      <section><h2>Protected systemd services</h2><p>A separate policy names canonical <code>.service</code> units and protects direct runtime start or stop-capable operations. A vendor Polkit rule sends non-root <code>systemctl</code> and equivalent systemd D-Bus requests to the root helper, which asks the active daemon policy. Protected requests and policy/helper/daemon/audit failures are denied. Unprotected services continue through the host's existing authorization policy.</p><pre><code>sudo osmanthus policy service add --unit postgresql.service --action stop
-systemctl restart postgresql.service   # denied for non-root
-sudo osmanthus service restart postgresql.service
-systemctl status postgresql.service</code></pre><p>The authenticated command records approval before asking systemd to enqueue a non-blocking job; verify the final unit state separately. Stop-protection covers direct stop, kill, restart, try-restart, and reload-or-restart requests. Root is outside the boundary. systemd 249–255 does not expose per-unit details for enable, disable, or mask, and indirect dependency or isolate stops are not claimed as protected.</p></section>
-      <section><h2>Security boundary</h2><p>Osmanthus constrains selected operations performed by managed non-root identities. It does not contain root or a compromised kernel, and it does not prevent authorized data reads or outbound transfer.</p></section>
-    </main>
-    <footer><p>Osmanthus is open source under the MIT License.</p><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></footer>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Protect files and services · Osmanthus</title>
+  <meta name="description" content="Protect uploaded photos from deletion, then allow a short cleanup window for a specific folder.">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/guide.html">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/guide.html">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/guide.html">
+  <link rel="icon" href="./osmanthus.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="./osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html" aria-current="page">Usage</a>
+      <a href="./install.html">Install</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="./ja/guide.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </header>
+  <main>
+    <div class="manual">
+      <aside>
+        <p class="caption">On this page</p>
+        <a href="#files">Protect a directory</a>
+        <a href="#maintenance">Allow a five-minute cleanup</a>
+        <a href="#services">Restrict service stops</a>
+        <a href="#logs">Read the audit logs</a>
+        <a href="#recovery">Recover an authenticator</a>
+      </aside>
+      <article>
+        <h1>Protect files and services</h1>
+        <p>Protect uploaded photos from deletion, then allow a short cleanup window for a specific folder.</p>
+        <section id="files">
+          <h2>Protect a directory</h2>
+          <p>Complete <a href="./install.html">installation and enrollment</a> first. This rule prevents deletion and renaming under the existing directory <code>/srv/uploads</code>.</p>
+          <pre><code>sudo osmanthus policy protect add --path /srv/uploads \
+  --action delete --action rename</code></pre>
+          <p>The Linux kernel checks the operation before the file changes. Both <code>rm</code> and Python’s <code>os.unlink()</code> follow the rule, even without login shell enrollment.</p>
+          <p>Use <code>truncate</code> for file truncation and <code>change-permissions</code> for permission or ownership changes. Stop existing writers before enabling <code>write</code>, which also blocks ordinary writes.</p>
+          <p>Files with multiple hard links prevent enrollment. Creating hard links into or out of the protected tree remains blocked during maintenance.</p>
+        </section>
+        <section id="maintenance">
+          <h2>Allow a five-minute cleanup</h2>
+          <p>Use root access and a fresh authenticator code to allow deletion only in the subdirectory holding old photos.</p>
+          <pre><code>sudo osmanthus maintenance grant \
+  --path /srv/uploads/archive --action delete --for 5m
+sudo osmanthus maintenance list</code></pre>
+          <p>The permission applies to every process in the requesting cgroup. Use a dedicated cgroup to isolate the maintenance task. Expiry or a daemon restart ends the permission.</p>
+          <p>To end early, replace LEASE_ID in <code>sudo osmanthus maintenance revoke LEASE_ID</code> with the listed ID. For longer jobs, see <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md#scoped-maintenance">duration limits and isolated sessions</a>.</p>
+        </section>
+        <section id="services">
+          <h2>Restrict service stops</h2>
+          <p>Replace the example with your actual PostgreSQL unit name. Polkit blocks direct stop and restart requests from non-root users.</p>
+          <pre><code>sudo osmanthus policy service add --unit postgresql.service --action stop</code></pre>
+          <p>For a planned restart, run <code>sudo osmanthus service restart postgresql.service</code> and enter the authenticator code. Direct root actions and indirect stops caused by dependencies are outside this rule.</p>
+        </section>
+        <section id="logs">
+          <h2>Read the audit logs</h2>
+          <p>The server records blocked operations and maintenance approvals as one JSON object per line. Administrator events and policy changes have a separate log.</p>
+          <pre><code>sudo tail /var/log/osmanthus/audit.jsonl
+sudo tail /etc/osmanthus/admin/audit.jsonl</code></pre>
+          <p>Terminal recordings can contain secrets. Choose accounts carefully before <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md#login-shell-setup">enrolling SSH and local login shells</a>. Recording over AWS SSM requires <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">separate setup</a>.</p>
+        </section>
+        <section id="recovery">
+          <h2>Recover an authenticator</h2>
+          <p>Use a private terminal without recording. While your authenticator works, run the command below and store the single-use code offline. It appears once. Reissuing it invalidates the previous code.</p>
+          <pre><code>sudo osmanthus policy auth recovery-code</code></pre>
+          <p>If you lose the device, run <code>sudo osmanthus policy auth recover</code> and enter your recovery code. Scan the QR code and confirm with the new app. This invalidates the old enrollment and consumes the code. Issue a replacement code with the next TOTP.</p>
+          <p>For a planned change, use <code>sudo osmanthus policy auth rotate</code>, then issue a new recovery code.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">Report a vulnerability ↗</a>
+  </footer>
+</body>
 </html>

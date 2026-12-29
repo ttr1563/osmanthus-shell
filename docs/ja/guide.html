@@ -1,32 +1,84 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="OsmanthusがLinuxの保護階層と指定systemd service操作を強制保護する仕組み。">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/guide.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/guide.html"><link rel="stylesheet" href="../styles.css">
-    <title>Osmanthusの仕組み</title>
-  </head>
-  <body>
-    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./install.html">導入</a><a href="../guide.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">技術ガイド</p><h1>コマンド名ではなく、保護対象で止める。</h1><p class="lead">root daemon、pinされたLinux BPF LSM、Polkit仲介、TOTP付きの範囲限定保守を組み合わせます。</p></div></header>
-    <main class="docs">
-      <section><h2>実行フロー</h2><div class="flow-diagram"><div class="node"><strong>1. 通常操作</strong><span>Osmanthus prefix不要</span></div><div class="node"><strong>2. Kernel hook</strong><span>対象階層と操作</span></div><div class="node"><strong>3. 判定</strong><span>許可・lease・拒否</span></div><div class="node"><strong>4. 証跡</strong><span>local JSONL</span></div><div class="node"><strong>5. 保守</strong><span>scope付きTOTP lease</span></div></div><p>processの起動自体ではなく、保護対象に対するdelete、rename・exchange、直接truncate、write、chmod、chownを変更前に拒否します。Pythonや別名binaryから同じfilesystem操作を行っても同じkernel境界を通ります。保護tree内外へのhard linkは常に拒否し、既存hard-linked fileを含むrootは登録できません。</p></section>
-      <section><h2>保護範囲</h2><table class="state-table"><thead><tr><th>対象</th><th>動作</th></tr></thead><tbody><tr><td>保護していない階層</td><td>OS本来の動作を維持します。</td></tr><tr><td>保護階層への指定操作</td><td>変更前に拒否し、監査ログへ記録します。</td></tr><tr><td>一致する保守許可</td><td>指定した階層・操作・接続元だけを一時許可します。</td></tr><tr><td>保護階層内へのmount</td><td>保護境界を維持するため拒否します。</td></tr></tbody></table><p class="callout"><strong>書き込み保護：</strong><code>write</code>は任意設定です。有効化前に既存の書き込み処理を停止してください。</p></section>
-      <section><h2>デーモンと障害時の動作</h2><p><code>osmanthusd</code>はポリシー変更、TOTP確認、保守許可、セッション、ローカル監査ログを管理します。デーモンが再起動してもBPFによる保護は維持され、保守許可は失効します。</p></section>
-      <section><h2>シェル操作の記録</h2><p>登録したアカウントでは、実行コマンドを記録できます。<code>osmanthus-shell</code>を使用すると、端末の入出力も記録できます。監視を解除すると元のログインシェルへ戻ります。</p><p>端末記録には入力した秘密情報やアプリケーション出力が含まれる場合があります。記録はローカル保存され、自動的には伏字になりません。</p><p>AWS SSMで端末記録が必要な場合は、付属の制限付きSession documentを使用します。</p></section>
-      <section><h2>policyと認証</h2><p>policyとdigestは<code>/etc/osmanthus</code>のroot所有・read-only fileです。構造化された変更にはroot権限とpolicy管理者TOTPの両方が必要です。policy値は確認可能な設定であり、暗号化secretではありません。</p><pre><code>sudo osmanthus policy protect add --path /srv/production \
-  --action delete --action rename --action truncate --action write
-
-sudo osmanthus maintenance grant \
-  --path /srv/production/releases/old --action delete --for 5m
-
-sudo osmanthus policy maintenance set --default 15m --maximum 12h
-sudo osmanthus maintenance pause --path /srv/production/database --for 8h</code></pre><p>daemonはleaseをUnix socket接続元のkernel cgroupへ固定します。別login cgroupは遮断を維持しますが、同じcgroupを共有するprocessにはleaseが適用されます。SSMやservice entry pointでは専用の一時systemd serviceを使用します。hard-link境界の変更はleaseでも許可されません。</p></section>
-      <section><h2>保護対象systemd service</h2><p>filesystemとは別のpolicyでcanonicalな<code>.service</code> unitと直接のstart・停止を伴う実行時操作を指定します。vendor Polkit ruleは非root <code>systemctl</code>と同等のsystemd D-Bus requestをroot helperへ渡し、helperがdaemonの有効policyへ照会します。保護対象のrequestとpolicy・helper・daemon・audit障害は拒否し、保護外serviceはhost既存の認可へ戻します。</p><pre><code>sudo osmanthus policy service add --unit postgresql.service --action stop
-systemctl restart postgresql.service   # 非rootでは拒否
-sudo osmanthus service restart postgresql.service
-systemctl status postgresql.service</code></pre><p>認証済みcommandは承認を記録してからsystemdへ非同期jobを要求するため、最終状態は別途確認します。stop保護は直接のstop・kill・restart・try-restart・reload-or-restartを含みます。rootは保護対象外です。systemd 249–255ではenable・disable・maskにunit別情報がなく、依存関係やisolateによる間接停止も保護済みとは扱いません。</p></section>
-      <section><h2>保護対象外</h2><p>Osmanthusは管理対象の非rootアカウントによる指定操作を制限します。rootや侵害されたカーネルは防御対象外です。また、正規権限によるデータの読み取りや外部送信は防ぎません。</p></section>
-    </main>
-    <footer><p>OsmanthusはMIT Licenseのオープンソースです。</p><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></footer>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>保護と保守の使い方 · Osmanthus</title>
+  <meta name="description" content="アップロードした写真を例に、削除を止める設定と、必要なときだけ削除を許可する方法を紹介します。">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/guide.html">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/guide.html">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/guide.html">
+  <link rel="icon" href="../osmanthus.svg">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="../osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html" aria-current="page">使い方</a>
+      <a href="./install.html">導入手順</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="../guide.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+  <main>
+    <div class="manual">
+      <aside>
+        <p class="caption">目次</p>
+        <a href="#files">ディレクトリを守る</a>
+        <a href="#maintenance">5分間だけ削除を許可する</a>
+        <a href="#services">サービスの停止を制限する</a>
+        <a href="#logs">操作記録を確認する</a>
+        <a href="#recovery">認証アプリを復旧する</a>
+      </aside>
+      <article>
+        <h1>保護と保守の使い方</h1>
+        <p>アップロードした写真を例に、削除を止める設定と、必要なときだけ削除を許可する方法を紹介します。</p>
+        <section id="files">
+          <h2>ディレクトリを守る</h2>
+          <p>まず<a href="./install.html">導入と初期設定</a>を済ませます。次の例では、既存の <code>/srv/uploads</code> とその配下で削除と移動を制限します。</p>
+          <pre><code>sudo osmanthus policy protect add --path /srv/uploads \
+  --action delete --action rename</code></pre>
+          <p>Linuxカーネルがファイルの変更直前に操作を判定します。通常の <code>rm</code> にもPythonの <code>os.unlink()</code> にも適用されます。ログインシェルの変更は不要です。</p>
+          <p>ファイルの切り詰めには <code>truncate</code>、権限や所有者の変更には <code>change-permissions</code> を指定します。通常の書き込みも止める <code>write</code> は、書き込み中の処理を停止してから設定してください。</p>
+          <p>複数のハードリンクを持つファイルがあるディレクトリは登録できません。保守中も保護対象へのハードリンクは作れません。</p>
+        </section>
+        <section id="maintenance">
+          <h2>5分間だけ削除を許可する</h2>
+          <p>管理者権限と認証アプリの番号を使って、古い写真があるサブディレクトリだけに削除を許可します。</p>
+          <pre><code>sudo osmanthus maintenance grant \
+  --path /srv/uploads/archive --action delete --for 5m
+sudo osmanthus maintenance list</code></pre>
+          <p>許可は申請したプロセスと同じグループ（cgroup）に適用されます。同じグループを共有する別の作業にも効くため、保守専用のグループで実行してください。期限が来るか、デーモンが再起動すると許可は失効します。</p>
+          <p>早めに終了するには、表示されたIDを指定して <code>sudo osmanthus maintenance revoke LEASE_ID</code> を実行します。長時間の作業には<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md#scoped-maintenance">時間上限と作業環境の設定例</a>を参照してください。</p>
+        </section>
+        <section id="services">
+          <h2>サービスの停止を制限する</h2>
+          <p>PostgreSQLの例です。実際のサービス名に置き換えてください。Polkitを通じて一般ユーザーによる直接の停止と再起動を拒否します。</p>
+          <pre><code>sudo osmanthus policy service add --unit postgresql.service --action stop</code></pre>
+          <p>計画的に再起動するときは <code>sudo osmanthus service restart postgresql.service</code> を実行し、認証番号を入力します。rootによる直接操作や、依存するサービスの変更に伴う間接的な停止は対象外です。</p>
+        </section>
+        <section id="logs">
+          <h2>操作記録を確認する</h2>
+          <p>拒否した操作や保守の許可は1行ずつJSON形式でサーバーに残ります。管理者の認証や設定変更は別のファイルに記録されます。</p>
+          <pre><code>sudo tail /var/log/osmanthus/audit.jsonl
+sudo tail /etc/osmanthus/admin/audit.jsonl</code></pre>
+          <p>SSHやローカルログインの入出力も記録できます。秘密情報もそのまま残るため、対象を選び、<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md#login-shell-setup">ログインシェルの登録手順</a>に従ってください。AWS SSMを使う場合は<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用の設定</a>が必要です。</p>
+        </section>
+        <section id="recovery">
+          <h2>認証アプリを復旧する</h2>
+          <p>録画や入出力の記録がない端末を使います。アプリが使えるうちに次のコマンドで認証し、一度だけ表示される復旧コードをオフラインで保管します。再発行すると以前のコードは無効になります。</p>
+          <pre><code>sudo osmanthus policy auth recovery-code</code></pre>
+          <p>紛失時は <code>sudo osmanthus policy auth recover</code> に復旧コードを入力します。新しいアプリでQRコードを読み取り、認証番号で確定します。以前のアプリと復旧コードは無効になります。次の認証番号で復旧コードを再発行してください。</p>
+          <p>計画的な機種変更には <code>sudo osmanthus policy auth rotate</code> を使います。変更後は復旧コードの再発行が必要です。</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">脆弱性の報告 ↗</a>
+  </footer>
+</body>
 </html>

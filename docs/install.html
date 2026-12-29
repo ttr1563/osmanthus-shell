@@ -1,47 +1,100 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Build and install the enforced Osmanthus Linux command guard.">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="stylesheet" href="./styles.css">
-    <title>Install Osmanthus</title>
-  </head>
-  <body>
-    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">Guide</a><a href="./ja/install.html" lang="ja">日本語</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">Installation</p><h1>Install Osmanthus on Linux.</h1><p class="lead">Build the reviewed release, install its system components, and choose what to protect.</p></div></header>
-    <main class="docs">
-      <section><h2>Requirements</h2><p class="callout"><strong>Current release:</strong> <code>v0.2.0-rc.4</code> is installed from source. A stable package channel is not available yet.</p><pre><code>test -r /sys/kernel/btf/vmlinux
-grep -qw bpf /sys/kernel/security/lsm
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install on Linux · Osmanthus</title>
+  <meta name="description" content="Build a package on a test server and check that Osmanthus blocks deletion of a temporary file.">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/install.html">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html">
+  <link rel="icon" href="./osmanthus.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="./osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html">Usage</a>
+      <a href="./install.html" aria-current="page">Install</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="./ja/install.html" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </header>
+  <main>
+    <div class="manual">
+      <aside>
+        <p class="caption">On this page</p>
+        <a href="#requirements">Requirements</a>
+        <a href="#build">Build a package</a>
+        <a href="#start">Enroll and start</a>
+        <a href="#test">Test a deletion</a>
+        <a href="#remove">Uninstall</a>
+      </aside>
+      <article>
+        <h1>Install on Linux</h1>
+        <p>Build a package on a test server and check that Osmanthus blocks deletion of a temporary file.</p>
+        <section id="requirements">
+          <h2>Requirements</h2>
+          <p>Use an x86-64 or ARM64 Linux host with systemd, cgroup v2, root access and a TOTP authenticator. Service protection also requires Polkit.</p>
+          <p>Check for kernel type information (BTF), active BPF LSM, bpffs, cgroup v2 and bpf_loop. Resolve any failed checks before continuing.</p>
+          <pre><code>test -r /sys/kernel/btf/vmlinux &amp;&amp; echo "BTF OK"
+grep -w bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
-systemctl --version
-sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_loop</code></pre><p>Building additionally requires Rust 1.91+, clang/LLVM, libelf, zlib, libbpf headers, and a C toolchain. The final package embeds its BPF object; clang is not a runtime dependency.</p></section>
-      <section><h2>Build from Git</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
+test -f /sys/fs/cgroup/cgroup.controllers &amp;&amp; echo "cgroup v2 OK"
+sudo bpftool feature probe kernel | grep -w bpf_loop</code></pre>
+        </section>
+        <section id="build">
+          <h2>Build a package</h2>
+          <p>Install Git, Rust 1.91 or later, rustfmt, a C compiler, clang/LLVM and development headers for libelf, zlib and libbpf. This example uses a release candidate.</p>
+          <pre><code>git clone --branch v0.2.0-rc.5 https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git fetch origin
-git checkout v0.2.0-rc.4
-cargo build --release --locked
-
-sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
-sudo install -m0755 target/release/osmanthusd /usr/bin/osmanthusd
-sudo install -m0755 target/release/osmanthus-shell /usr/bin/osmanthus-shell
-sudo install -D -m0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-polkit
-sudo install -m0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
-sudo install -D -m0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
-sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus</code></pre><p>Polkit is required when protecting systemd service operations.</p></section>
-      <section><h2>Initialize and verify</h2><pre><code>sudo osmanthus policy init --account production-policy-admin
-sudo systemctl daemon-reload
+VERSION=$(git describe --tags --exact-match)
+VERSION=${VERSION#v}</code></pre>
+          <p>On Ubuntu or Debian, run these commands.</p>
+          <pre><code>scripts/build-deb.sh "$VERSION" dist/deb
+sudo apt-get install ./dist/deb/osmanthus_*.deb</code></pre>
+          <p>On Fedora, install rpm-build and systemd-rpm-macros, then run these commands.</p>
+          <pre><code>scripts/build-rpm.sh "$VERSION" dist/rpm
+sudo dnf install ./dist/rpm/*/Packages/osmanthus-*.rpm</code></pre>
+        </section>
+        <section id="start">
+          <h2>Enroll and start</h2>
+          <p>Use a private terminal with session recording off. Scan the QR code with your authenticator before continuing.</p>
+          <pre><code>sudo osmanthus policy init --account server-admin
 sudo systemctl enable --now osmanthusd
-osmanthus daemon status
-
-sudo osmanthus policy protect add --path /srv/production \
-  --action delete --action rename --action truncate
-sudo osmanthus policy service add --unit postgresql.service --action stop
-sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>Use a disposable directory and service for the first boundary tests and keep a console/recovery path before changing a login shell. Normal filesystem enforcement does not require <code>osmanthus run</code>. A protected service is controlled intentionally with <code>sudo osmanthus service start|stop|restart UNIT</code>.</p></section>
-      <section><h2>Recover your authenticator</h2><p>Use a private console without session recording.</p><ol><li>Before losing access, run <code>sudo osmanthus policy auth recovery-code</code> with your current TOTP. Store the code offline. It appears once.</li><li>If you lose the device, run <code>sudo osmanthus policy auth recover</code>, enter the code and scan the QR. Confirm with the new TOTP to invalidate the old enrollment and consume the code.</li><li>Issue another code with the next TOTP. For planned changes, use <code>sudo osmanthus policy auth rotate</code> and reissue the code afterward.</li></ol></section>
-      <section><h2>Remote access</h2><p>OpenSSH and local logins for an enrolled account enter through <code>osmanthus-shell</code>.</p><p>AWS SSM is optional. To record terminal input and output over SSM, follow the <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">session document and IAM setup guide</a>.</p></section>
-      <section><h2>Uninstall</h2><p>Restore monitored login shells and decommission the kernel backend before removing the package.</p><pre><code>sudo osmanthus policy monitor remove 1001
-sudo osmanthus daemon decommission
-sudo dnf remove osmanthus        # or: sudo apt-get remove osmanthus</code></pre><p>Policy and audit records are retained. Existing Onyx installations should follow the <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/legacy-onyx.md">migration notes</a>.</p></section>
-    </main>
-    <footer><p>Osmanthus is open source under the MIT License.</p><a href="./">Back to Osmanthus</a></footer>
-  </body>
+osmanthus daemon status</code></pre>
+          <p>Look for <code>Kernel backend: Enforcing</code>. If the socket is not ready, wait a few seconds and check again.</p>
+          <p>Create a <a href="./guide.html#recovery">single-use recovery code</a> while you have access to the app.</p>
+        </section>
+        <section id="test">
+          <h2>Test a deletion</h2>
+          <p>Stay in the same shell. When asked, enter a fresh code from your authenticator. Each code can be used only once.</p>
+          <pre><code>demo=$(mktemp -d /var/tmp/osmanthus.XXXXXXXX) &amp;&amp;
+  touch "$demo/sample" &amp;&amp;
+  sudo osmanthus policy protect add --path "$demo" --action delete</code></pre>
+          <p>After registration succeeds, try a normal delete.</p>
+          <pre><code>rm "${demo:?}/sample"
+ls "${demo:?}/sample"</code></pre>
+          <p>Expect <code>Operation not permitted</code> and a listing for the surviving file. Remove the test rule and clean up the sample.</p>
+          <pre><code>sudo osmanthus policy protect remove --path "${demo:?}" &amp;&amp;
+  rm "${demo:?}/sample" &amp;&amp; rmdir "$demo"</code></pre>
+          <p><a href="./guide.html">Choose operations and plan maintenance →</a></p>
+        </section>
+        <section id="remove">
+          <h2>Uninstall</h2>
+          <p>If you enrolled login shells, run <code>sudo osmanthus policy monitor remove UID</code> for each account, replacing UID with the numeric user ID.</p>
+          <p>Authenticate the following command to end protection on this server.</p>
+          <pre><code>sudo osmanthus daemon decommission</code></pre>
+          <p>Once it succeeds, use <code>sudo apt-get remove osmanthus</code> on Ubuntu or Debian, or <code>sudo dnf remove osmanthus</code> on Fedora. Configuration and audit logs are retained.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">Report a vulnerability ↗</a>
+  </footer>
+</body>
 </html>

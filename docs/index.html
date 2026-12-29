@@ -1,121 +1,71 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Osmanthus protects critical Linux server paths and services from destructive operations, with TOTP maintenance and local audit logs.">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/">
-    <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
-    <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
-    <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/">
-    <link rel="stylesheet" href="./styles.css">
-    <title>Osmanthus — policy enforcement for Linux servers</title>
-  </head>
-  <body>
-    <header class="hero">
-      <nav>
-        <a class="brand" href="./" aria-label="Osmanthus home">OSMANTHUS</a>
-        <div class="nav-links">
-          <a href="./install.html">Install</a>
-          <a href="./ja/" lang="ja" hreflang="ja">日本語</a>
-          <a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a>
-        </div>
-      </nav>
-      <div class="hero-copy">
-        <p class="eyebrow">Linux command safety</p>
-        <h1>A last line of defense for server commands.</h1>
-        <p class="lead">Osmanthus denies selected destructive filesystem operations and direct control of protected systemd services, records local evidence, and uses TOTP for intentional maintenance.</p>
-        <div class="actions">
-          <a class="primary" href="#quick-start">Quick start</a>
-          <a class="secondary" href="./install.html">Install options</a>
-          <a class="secondary" href="./guide.html">How Osmanthus works</a>
-          <a class="secondary" href="https://github.com/ttr1563/osmanthus-shell">View source</a>
-        </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prevent accidental deletes on Linux · Osmanthus</title>
+  <meta name="description" content="Osmanthus blocks deletes in directories you choose. Keep using your usual shell and deployment scripts. When it’s time to clean up, approve a short window with your authenticator.">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/">
+  <link rel="icon" href="./osmanthus.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="./osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html">Usage</a>
+      <a href="./install.html">Install</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="./ja/" lang="ja" hreflang="ja">日本語</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <p class="caption">Linux server protection</p>
+        <h1>Prevent accidental<br>file deletion</h1>
+        <p>Osmanthus blocks deletes in directories you choose. Keep using your usual shell and deployment scripts. When it’s time to clean up, approve a short window with your authenticator.</p>
+        <a class="button" href="./install.html">Install Osmanthus <span>→</span></a>
       </div>
-    </header>
-
-    <main>
-      <section class="principles" aria-label="Osmanthus principles">
-        <article><span>01</span><h2>Kernel boundary</h2><p>Linux denies the protected resource operation before the target changes.</p></article>
-        <article><span>02</span><h2>Scoped maintenance</h2><p>TOTP grants a selected path and operation set for a policy-bounded duration.</p></article>
-        <article><span>03</span><h2>Keep evidence local</h2><p>Root-only JSONL records stay on the server for your existing log pipeline.</p></article>
-      </section>
-
-      <section id="quick-start" class="content-grid">
-        <div>
-          <p class="eyebrow">Quick start</p>
-          <h2>Small surface. Explicit control.</h2>
-          <p>Build a reviewed release, enroll a TOTP authenticator, and choose the paths and operations to protect.</p>
-        </div>
-        <pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
-cd osmanthus-shell
-git checkout v0.2.0-rc.4
-cargo build --release --locked
-# Complete the system installation steps on the Install page.
-
-sudo osmanthus policy init --account production-policy-admin
-sudo systemctl enable --now osmanthusd
-sudo osmanthus policy protect add --path /srv/production --action delete --action rename</code></pre>
-      </section>
-
-      <section class="flow">
-        <p class="eyebrow">Enforcement flow</p>
-        <h2>Normal commands, protected resources.</h2>
-        <ol>
-          <li><strong>Observe</strong><span>Enrolled UIDs produce exec and optional PTY transcript events.</span></li>
-          <li><strong>Match</strong><span>The kernel matches target ancestry and operation class.</span></li>
-          <li><strong>Deny</strong><span>A protected operation fails before changing its target.</span></li>
-          <li><strong>Maintain</strong><span>A TOTP-authenticated path/action/cgroup lease expires automatically.</span></li>
-        </ol>
-      </section>
-
-      <section class="content-grid">
-        <div>
-          <p class="eyebrow">Custom policy</p>
-          <h2>Root-owned rules for your environment.</h2>
-          <p>Initialize the system policy once. Protect only the directories and destructive operation classes that need a hard boundary. Every later change requires root and the separate policy-administrator TOTP.</p>
-        </div>
-        <pre><code>sudo osmanthus policy protect add --path /srv/production \
-  --action delete \
-  --action rename \
-  --action truncate \
-  --action write
-
-sudo osmanthus maintenance grant \
-  --path /srv/production/releases/old \
-  --action delete --for 5m
-
-sudo osmanthus policy maintenance set \
-  --default 15m --maximum 12h</code></pre>
-      </section>
-
-      <section class="content-grid">
-        <div>
-          <p class="eyebrow">Service control</p>
-          <h2>Require approval for selected runtime service operations.</h2>
-          <p>Register a canonical <code>.service</code> unit and protect direct start or stop-capable requests. Normal non-root <code>systemctl</code> and equivalent systemd D-Bus requests are denied; the explicit Osmanthus path requires root and the policy-administrator TOTP.</p>
-        </div>
-        <pre><code>sudo osmanthus policy service add \
-  --unit postgresql.service --action stop
-
-systemctl restart postgresql.service  # denied
-sudo osmanthus service restart postgresql.service</code></pre>
-        <p>Root can bypass this boundary. Unit-file operations such as enable, disable, and mask, and indirect dependency or isolate stops, are not protected.</p>
-      </section>
-
-      <section class="scope">
-        <p class="eyebrow">Scope</p>
-        <h2>Know the security boundary.</h2>
-        <p>Osmanthus does not contain Linux root or a compromised kernel. It protects selected changes; it does not prevent authorized data reads or outbound transfer.</p>
-        <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">Read the security model →</a>
-        <a href="./guide.html">Read the technical guide →</a>
-        <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md">Operations runbook →</a>
-      </section>
-    </main>
-
-    <footer>
-      <p>Osmanthus is open source under the MIT License.</p>
-      <a href="https://github.com/ttr1563/osmanthus-shell">github.com/ttr1563/osmanthus-shell</a>
-    </footer>
-  </body>
+      <img src="./workstation.svg" width="540" height="410" alt="">
+    </section>
+    <section id="quick-start" class="example">
+      <div>
+        <h2>Delete only the cached copy.</h2>
+        <p>Only <code>/srv/uploads</code> is protected here. Switch the target to compare the results.</p>
+      </div>
+      <fieldset>
+        <legend>Simulated delete target</legend>
+        <input type="radio" id="safe" name="path" checked><label for="safe">/srv/uploads</label>
+        <input type="radio" id="temp" name="path"><label for="temp">/srv/cache</label>
+        <div class="result protected"><samp><b>$</b> rm /srv/uploads/photo.jpg<br>rm: … Operation not permitted</samp>
+          <strong>Blocked. The original photo stays in place.</strong></div>
+        <div class="result allowed"><samp><b>$</b> rm /srv/cache/photo.jpg<br><b>$</b></samp>
+          <strong>Allowed. Only the cached copy is removed.</strong></div>
+      </fieldset>
+    </section>
+    <section class="answers">
+      <h2>Before you deploy</h2>
+      <div>
+        <details open><summary>What if I need to delete a protected file?</summary>
+          <p>An administrator can use an authenticator code to allow a specific operation for a limited time, such as deleting old backups for five minutes. <a href="./guide.html#maintenance">Maintenance commands →</a></p>
+        </details>
+        <details><summary>Which operations can I restrict?</summary>
+          <p>Choose deletion, renaming, truncation, writes or permission changes. You can also restrict starting and stopping selected systemd services. <a href="./guide.html">Examples →</a></p>
+        </details>
+        <details><summary>Where can I see blocked operations?</summary>
+          <p>The local audit log records denials and maintenance approvals. You can also enable terminal recording for individual accounts. <a href="./guide.html#logs">View logs →</a></p>
+        </details>
+        <p class="note">Osmanthus does not prevent data reads, data transfers or attacks by someone with root access.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">Report a vulnerability ↗</a>
+  </footer>
+</body>
 </html>

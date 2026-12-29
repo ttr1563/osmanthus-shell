@@ -3,6 +3,11 @@
 All notable changes are documented in this file. Versions follow Semantic
 Versioning after the initial `0.1.0` release.
 
+## [0.2.0-rc.5] - 2026-12-29
+
+- Compare protected and unprotected deletes in the English and Japanese
+  guides. Follow the installation walkthrough to test a temporary file.
+
 ## [0.2.0-rc.4] - 2026-12-28
 
 - Clarify that AWS Session Manager is optional. The standard Linux setup
