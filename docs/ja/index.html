@@ -1,121 +1,71 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="OsmanthusはLinuxサーバーの重要な階層とサービスを破壊的な操作から守り、TOTPによる保守承認とローカル監査ログを提供します。">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/">
-    <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
-    <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
-    <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/">
-    <link rel="stylesheet" href="../styles.css">
-    <title>Osmanthus — Linuxサーバー向けpolicy強制基盤</title>
-  </head>
-  <body>
-    <header class="hero">
-      <nav>
-        <a class="brand" href="../" aria-label="Osmanthusホーム">OSMANTHUS</a>
-        <div class="nav-links">
-          <a href="./install.html">導入</a>
-          <a href="../" lang="en" hreflang="en">English</a>
-          <a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a>
-        </div>
-      </nav>
-      <div class="hero-copy">
-        <p class="eyebrow">Linux command safety</p>
-        <h1>サーバー操作に、最後の防御線を。</h1>
-        <p class="lead">Osmanthusは指定した階層への破壊的な操作と、保護対象サービスの直接操作を遮断します。操作記録はサーバー内に保存し、保守時だけTOTPで一時解除できます。</p>
-        <div class="actions">
-          <a class="primary" href="#quick-start">クイックスタート</a>
-          <a class="secondary" href="./install.html">導入方法</a>
-          <a class="secondary" href="./guide.html">仕組みを読む</a>
-          <a class="secondary" href="https://github.com/ttr1563/osmanthus-shell">ソースを見る</a>
-        </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本番データの誤削除を防ぐ · Osmanthus</title>
+  <meta name="description" content="Osmanthusは、指定したディレクトリ内でファイルの削除を止めます。シェルやデプロイスクリプトはそのまま使えます。保守のときは認証アプリで一時的に削除を許可できます。">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/">
+  <link rel="icon" href="../osmanthus.svg">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="../osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html">使い方</a>
+      <a href="./install.html">導入手順</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="../" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <p class="caption">Linux サーバー向け</p>
+        <h1>本番データの<br>誤削除を防ぐ</h1>
+        <p>Osmanthusは、指定したディレクトリ内でファイルの削除を止めます。シェルやデプロイスクリプトはそのまま使えます。保守のときは認証アプリで一時的に削除を許可できます。</p>
+        <a class="button" href="./install.html">導入手順を見る <span>→</span></a>
       </div>
-    </header>
-
-    <main>
-      <section class="principles" aria-label="Osmanthusの原則">
-        <article><span>01</span><h2>カーネル境界</h2><p>対象が変更される前にLinuxカーネルが保護操作を拒否します。</p></article>
-        <article><span>02</span><h2>範囲限定の保守</h2><p>TOTPで選択した階層と操作だけを、設定した時間だけ許可します。</p></article>
-        <article><span>03</span><h2>証跡はローカルに</h2><p>root専用JSONL記録を、既存のログ転送基盤から利用できます。</p></article>
-      </section>
-
-      <section id="quick-start" class="content-grid">
-        <div>
-          <p class="eyebrow">クイックスタート</p>
-          <h2>小さな構成で、明示的に守る。</h2>
-          <p>確認済みのリリースをビルドし、TOTP認証アプリを登録して、守る階層と操作を指定します。</p>
-        </div>
-        <pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
-cd osmanthus-shell
-git checkout v0.2.0-rc.4
-cargo build --release --locked
-# システムへの導入手順は「導入方法」を参照してください。
-
-sudo osmanthus policy init --account production-policy-admin
-sudo systemctl enable --now osmanthusd
-sudo osmanthus policy protect add --path /srv/production --action delete --action rename</code></pre>
-      </section>
-
-      <section class="flow">
-        <p class="eyebrow">強制フロー</p>
-        <h2>通常のコマンド操作を、保護対象で判定。</h2>
-        <ol>
-          <li><strong>観測</strong><span>登録UIDのexecと任意のPTY入出力を記録します。</span></li>
-          <li><strong>照合</strong><span>カーネルで対象階層と操作種別を照合します。</span></li>
-          <li><strong>拒否</strong><span>保護操作を対象変更前に失敗させます。</span></li>
-          <li><strong>保守</strong><span>TOTP付きの階層・操作・cgroup限定leaseが自動失効します。</span></li>
-        </ol>
-      </section>
-
-      <section class="content-grid">
-        <div>
-          <p class="eyebrow">カスタムポリシー</p>
-          <h2>環境に合わせて保護対象を指定。</h2>
-          <p>初期設定後、保護する階層と操作だけを登録します。設定変更にはroot権限と、別管理のTOTPが必要です。</p>
-        </div>
-        <pre><code>sudo osmanthus policy protect add --path /srv/production \
-  --action delete \
-  --action rename \
-  --action truncate \
-  --action write
-
-sudo osmanthus maintenance grant \
-  --path /srv/production/releases/old \
-  --action delete --for 5m
-
-sudo osmanthus policy maintenance set \
-  --default 15m --maximum 12h</code></pre>
-      </section>
-
-      <section class="content-grid">
-        <div>
-          <p class="eyebrow">Service control</p>
-          <h2>指定serviceの実行時操作に承認を要求。</h2>
-          <p><code>.service</code> unitを登録すると、通常の非root <code>systemctl</code>による起動・停止操作を拒否できます。意図した操作はroot権限とTOTPで実行します。</p>
-        </div>
-        <pre><code>sudo osmanthus policy service add \
-  --unit postgresql.service --action stop
-
-systemctl restart postgresql.service  # 拒否
-sudo osmanthus service restart postgresql.service</code></pre>
-        <p>rootによる直接操作と、依存関係による間接的な停止は保護対象外です。</p>
-      </section>
-
-      <section class="scope">
-        <p class="eyebrow">対象外</p>
-        <h2>保護範囲を確認してください。</h2>
-        <p>Linux rootや侵害されたカーネルは防御対象外です。また、指定操作の変更を防ぐものであり、正規権限によるデータの読み取りや外部送信は防ぎません。</p>
-        <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">セキュリティモデルを読む →</a>
-        <a href="./guide.html">技術ガイドを読む →</a>
-        <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/operations.md">運用runbookを読む →</a>
-      </section>
-    </main>
-
-    <footer>
-      <p>OsmanthusはMIT Licenseのオープンソースです。</p>
-      <a href="https://github.com/ttr1563/osmanthus-shell">github.com/ttr1563/osmanthus-shell</a>
-    </footer>
-  </body>
+      <img src="../workstation.svg" width="540" height="410" alt="">
+    </section>
+    <section id="quick-start" class="example">
+      <div>
+        <h2>キャッシュだけを削除する</h2>
+        <p>この例では <code>/srv/uploads</code> だけを保護しています。写真の保存先とキャッシュを切り替えて、同じ <code>rm</code> の結果を比べてください。</p>
+      </div>
+      <fieldset>
+        <legend>削除するファイルの場所（操作例）</legend>
+        <input type="radio" id="safe" name="path" checked><label for="safe">/srv/uploads</label>
+        <input type="radio" id="temp" name="path"><label for="temp">/srv/cache</label>
+        <div class="result protected"><samp><b>$</b> rm /srv/uploads/photo.jpg<br>rm: … Operation not permitted</samp>
+          <strong>削除を拒否。元の写真は残ります。</strong></div>
+        <div class="result allowed"><samp><b>$</b> rm /srv/cache/photo.jpg<br><b>$</b></samp>
+          <strong>削除に成功。キャッシュだけが消えます。</strong></div>
+      </fieldset>
+    </section>
+    <section class="answers">
+      <h2>運用の前に</h2>
+      <div>
+        <details open><summary>保護したファイルを消したいときは？</summary>
+          <p>管理者が認証アプリの番号を入力し、対象と時間を指定します。例えば、古いバックアップの削除だけを5分間許可できます。 <a href="./guide.html#maintenance">保守の手順 →</a></p>
+        </details>
+        <details><summary>どんな操作を制限できますか？</summary>
+          <p>削除、移動、ファイルの切り詰め、書き込み、権限変更を選べます。systemdのサービスごとに起動や停止も制限できます。 <a href="./guide.html">設定例 →</a></p>
+        </details>
+        <details><summary>何が記録されますか？</summary>
+          <p>拒否した操作と保守の許可はサーバー内のログに残ります。端末の入出力は、記録を有効にしたアカウントで確認できます。 <a href="./guide.html#logs">ログの確認 →</a></p>
+        </details>
+        <p class="note">データの読み取りや外部送信、root権限を奪った攻撃者の操作は防げません。</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">脆弱性の報告 ↗</a>
+  </footer>
+</body>
 </html>

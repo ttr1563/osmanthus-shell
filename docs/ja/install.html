@@ -1,47 +1,100 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="強制保護版OsmanthusをLinuxへbuild・導入する方法。">
-    <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html"><link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html"><link rel="stylesheet" href="../styles.css">
-    <title>Osmanthusの導入</title>
-  </head>
-  <body>
-    <header class="hero"><nav><a class="brand" href="./">OSMANTHUS</a><div class="nav-links"><a href="./guide.html">技術ガイド</a><a href="../install.html" lang="en">English</a><a href="https://github.com/ttr1563/osmanthus-shell">GitHub</a></div></nav><div class="docs-hero"><p class="eyebrow">導入</p><h1>OsmanthusをLinuxへ導入する。</h1><p class="lead">確認済みのリリースをビルドし、システムへ配置して、保護対象を指定します。</p></div></header>
-    <main class="docs">
-      <section><h2>動作条件</h2><p class="callout"><strong>現在のリリース：</strong><code>v0.2.0-rc.4</code>はソースから導入します。安定版のパッケージ配信はまだありません。</p><pre><code>test -r /sys/kernel/btf/vmlinux
-grep -qw bpf /sys/kernel/security/lsm
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linuxへの導入 · Osmanthus</title>
+  <meta name="description" content="検証用のサーバーでパッケージを作り、一時ファイルの削除を止められるか確認します。">
+  <link rel="canonical" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html">
+  <link rel="alternate" hreflang="en" href="https://ttr1563.github.io/osmanthus-shell/install.html">
+  <link rel="alternate" hreflang="ja" href="https://ttr1563.github.io/osmanthus-shell/ja/install.html">
+  <link rel="alternate" hreflang="x-default" href="https://ttr1563.github.io/osmanthus-shell/install.html">
+  <link rel="icon" href="../osmanthus.svg">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="../osmanthus.svg" width="34" height="34" alt="">Osmanthus</a>
+    <nav>
+      <a href="./guide.html">使い方</a>
+      <a href="./install.html" aria-current="page">導入手順</a>
+      <a href="https://github.com/ttr1563/osmanthus-shell">GitHub ↗</a>
+      <a class="language" href="../install.html" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+  <main>
+    <div class="manual">
+      <aside>
+        <p class="caption">目次</p>
+        <a href="#requirements">必要な環境</a>
+        <a href="#build">パッケージの作成</a>
+        <a href="#start">認証と起動</a>
+        <a href="#test">削除を試す</a>
+        <a href="#remove">アンインストール</a>
+      </aside>
+      <article>
+        <h1>Linuxへの導入</h1>
+        <p>検証用のサーバーでパッケージを作り、一時ファイルの削除を止められるか確認します。</p>
+        <section id="requirements">
+          <h2>必要な環境</h2>
+          <p>x86-64 または ARM64 のLinux、systemd、cgroup v2、管理者権限とTOTP対応の認証アプリを用意します。サービスの操作を制限する場合はPolkitも必要です。</p>
+          <p>カーネルの型情報（BTF）、BPF LSM、bpffs、cgroup v2、bpf_loop を順に確認します。いずれかが利用できない場合は、設定を確認してから進んでください。</p>
+          <pre><code>test -r /sys/kernel/btf/vmlinux &amp;&amp; echo "BTF OK"
+grep -w bpf /sys/kernel/security/lsm
 mountpoint /sys/fs/bpf
-systemctl --version
-sudo bpftool feature probe kernel | grep -A200 'program type lsm' | grep -w bpf_loop</code></pre><p>buildにはRust 1.91以降、clang/LLVM、libelf、zlib、libbpf header、C toolchainも必要です。完成packageはBPF objectを内包し、runtimeではclangを必要としません。</p></section>
-      <section><h2>Gitからbuild</h2><pre><code>git clone https://github.com/ttr1563/osmanthus-shell.git
+test -f /sys/fs/cgroup/cgroup.controllers &amp;&amp; echo "cgroup v2 OK"
+sudo bpftool feature probe kernel | grep -w bpf_loop</code></pre>
+        </section>
+        <section id="build">
+          <h2>パッケージの作成</h2>
+          <p>Git、Rust 1.91以降、rustfmt、Cコンパイラ、clang/LLVM、libelf・zlib・libbpfの開発用ファイルが必要です。以下ではリリース候補版を使います。</p>
+          <pre><code>git clone --branch v0.2.0-rc.4 https://github.com/ttr1563/osmanthus-shell.git
 cd osmanthus-shell
-git fetch origin
-git checkout v0.2.0-rc.4
-cargo build --release --locked
-
-sudo install -m0755 target/release/osmanthus /usr/bin/osmanthus
-sudo install -m0755 target/release/osmanthusd /usr/bin/osmanthusd
-sudo install -m0755 target/release/osmanthus-shell /usr/bin/osmanthus-shell
-sudo install -D -m0755 target/release/osmanthus-polkit /usr/libexec/osmanthus-polkit
-sudo install -m0644 ops/systemd/osmanthusd.service /usr/lib/systemd/system/osmanthusd.service
-sudo install -D -m0644 ops/polkit/00-osmanthus.rules /usr/share/polkit-1/rules.d/00-osmanthus.rules
-sudo install -m0644 ops/logrotate/osmanthus /etc/logrotate.d/osmanthus</code></pre><p>systemdサービスの操作を保護する場合はPolkitが必要です。</p></section>
-      <section><h2>初期化と確認</h2><pre><code>sudo osmanthus policy init --account production-policy-admin
-sudo systemctl daemon-reload
+VERSION=$(git describe --tags --exact-match)
+VERSION=${VERSION#v}</code></pre>
+          <p>Ubuntu・Debianでは次の2行を実行します。</p>
+          <pre><code>scripts/build-deb.sh "$VERSION" dist/deb
+sudo apt-get install ./dist/deb/osmanthus_*.deb</code></pre>
+          <p>Fedoraでは rpm-build と systemd-rpm-macros を用意し、以下を実行します。</p>
+          <pre><code>scripts/build-rpm.sh "$VERSION" dist/rpm
+sudo dnf install ./dist/rpm/*/Packages/osmanthus-*.rpm</code></pre>
+        </section>
+        <section id="start">
+          <h2>認証と起動</h2>
+          <p>入出力が記録されない管理用端末で初期化し、表示されたQRコードを認証アプリで読み取ります。</p>
+          <pre><code>sudo osmanthus policy init --account server-admin
 sudo systemctl enable --now osmanthusd
-osmanthus daemon status
-
-sudo osmanthus policy protect add --path /srv/production \
-  --action delete --action rename --action truncate
-sudo osmanthus policy service add --unit postgresql.service --action stop
-sudo osmanthus policy monitor add 1001 --shell /bin/bash</code></pre><p>最初の境界testは使い捨てdirectoryとserviceで行い、login shell変更前にconsole・復旧経路を確保します。通常のfilesystem保護に<code>osmanthus run</code>は不要です。保護serviceの意図した操作には<code>sudo osmanthus service start|stop|restart UNIT</code>を使用します。</p></section>
-      <section><h2>認証アプリの復旧</h2><p>録画や入出力の記録がない管理用端末で操作してください。</p><ol><li>端末を紛失する前に <code>sudo osmanthus policy auth recovery-code</code> を実行し、現在の認証番号を入力します。一度だけ表示される復旧コードをオフラインで保管します。</li><li>紛失したら <code>sudo osmanthus policy auth recover</code> に復旧コードを入力し、新しいアプリでQRを読み取ります。新しい認証番号で確定すると、以前のアプリと復旧コードが無効になります。</li><li>次の認証番号で復旧コードを再発行します。計画的な機種変更には <code>sudo osmanthus policy auth rotate</code> を使い、変更後に再発行します。</li></ol></section>
-      <section><h2>リモート接続</h2><p>監視対象のアカウントでは、SSHやローカルログイン時に<code>osmanthus-shell</code>が起動します。</p><p>AWS SSMは任意です。SSM経由の端末入出力も記録する場合は、<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/ssm.md">専用のセッションドキュメントとIAMの設定手順</a>を参照してください。</p></section>
-      <section><h2>アンインストール</h2><p>監視対象のログインシェルを元へ戻し、カーネルの保護を解除してからパッケージを削除します。</p><pre><code>sudo osmanthus policy monitor remove 1001
-sudo osmanthus daemon decommission
-sudo dnf remove osmanthus        # または: sudo apt-get remove osmanthus</code></pre><p>ポリシーと監査ログは保持されます。Onyxから移行する場合は<a href="https://github.com/ttr1563/osmanthus-shell/blob/main/docs/legacy-onyx.md">移行手順</a>を参照してください。</p></section>
-    </main>
-    <footer><p>OsmanthusはMIT Licenseのオープンソースです。</p><a href="./">Osmanthusへ戻る</a></footer>
-  </body>
+osmanthus daemon status</code></pre>
+          <p>起動後に <code>Kernel backend: Enforcing</code> と表示されることを確認します。起動直後に接続できない場合は数秒後に状態を再確認してください。</p>
+          <p>端末の紛失に備えて、<a href="./guide.html#recovery">使い切りの復旧コード</a>を発行しておきます。</p>
+        </section>
+        <section id="test">
+          <h2>削除を試す</h2>
+          <p>同じシェルで次の例を試します。保護の登録時に、認証アプリの番号を入力してください。直前と同じ番号は使えません。</p>
+          <pre><code>demo=$(mktemp -d /var/tmp/osmanthus.XXXXXXXX) &amp;&amp;
+  touch "$demo/sample" &amp;&amp;
+  sudo osmanthus policy protect add --path "$demo" --action delete</code></pre>
+          <p>登録に成功したら、普段どおりに削除します。</p>
+          <pre><code>rm "${demo:?}/sample"
+ls "${demo:?}/sample"</code></pre>
+          <p><code>Operation not permitted</code> と表示され、ファイルが残れば成功です。次の操作でテスト用の保護を解除し、作成したファイルと空のディレクトリを片付けます。</p>
+          <pre><code>sudo osmanthus policy protect remove --path "${demo:?}" &amp;&amp;
+  rm "${demo:?}/sample" &amp;&amp; rmdir "$demo"</code></pre>
+          <p><a href="./guide.html">保護する操作の選び方と保守の手順 →</a></p>
+        </section>
+        <section id="remove">
+          <h2>アンインストール</h2>
+          <p>ログインシェルを登録した場合だけ、対象の利用者ごとに <code>sudo osmanthus policy monitor remove UID</code> を実行します。UIDは実際の数値に置き換えます。</p>
+          <p>次のコマンドを認証すると、このサーバーでの保護が終了します。</p>
+          <pre><code>sudo osmanthus daemon decommission</code></pre>
+          <p>成功後、Ubuntu・Debianは <code>sudo apt-get remove osmanthus</code>、Fedoraは <code>sudo dnf remove osmanthus</code> で削除します。設定と監査ログは残ります。</p>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <span>Osmanthus &nbsp; / &nbsp; <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/LICENSE">MIT License</a></span>
+    <a href="https://github.com/ttr1563/osmanthus-shell/blob/main/SECURITY.md">脆弱性の報告 ↗</a>
+  </footer>
+</body>
 </html>
